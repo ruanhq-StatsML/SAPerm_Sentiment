@@ -3,7 +3,8 @@
 ## Trustworthy Eval & Attribution Agent
 
 1. **Distribution-shift attribution** — detect → classify → pathway/LOCO attribute → Eval Gate  
-2. **Trustworthy text/multimodal LLM evaluation** — versioned rubrics/datasets, 
+2. **Trustworthy text/multimodal LLM evaluation** — versioned rubrics/datasets
+3. **Meta-Features to enhance the Distribution Shift Detection and Predictive Accuracy** 
 
 
 ---
