@@ -1,7 +1,7 @@
 # Hypothesis Testing Procedure for Distribution Shift with Application on Sentiment Analysis and Image Embedding
 
 1. **Distribution-shift attribution** Benchmark 15 other existing methods for comparison 
-2. **Meta-Features to enhance the Distribution Shift Detection and Predictive Accuracy** - Enhancing the predictive accuracy for the sentiment analysis as well as the interpretability of the feature selection following the distribution shift detection - subset localization via CFPerm https://github.com/ruanhq-StatsML/CFPerm
+2. **Meta-Features to enhance the Distribution Shift Detection and Predictive Accuracy** - Enhancing the predictive accuracy for the sentiment analysis as well as the interpretability of the feature selection following the distribution shift detection - subset localization via CFPerm https://github.com/ruanhq-StatsML/CFPerm - To enhance the distribution shift detection power, build some manual features with conventional feature engineering instead of Fine-Tuning! 
 3. **Multi-Modal Interactions for the PO-risk** - Different modalities may provide contrast information regarding whether this modality(image or video or text) contributes positively to the distribution shift? Via the recently developed meta-learner as distance-estimator procedure, we leverage the po(pseudo-outcome) risk to quantify the relative contribution for each of the modal - which can further drill deeper.
 
 
@@ -121,8 +121,9 @@ https://colab.research.google.com/drive/1lYQFzql9wtXdPDvEh2QQ7q7shlFMjCbv#scroll
 ### Embedding Extraction via Vision Transformers
 https://colab.research.google.com/drive/1SyI5dn7d4WPZKPXVXMMxCVZo8PePXOF0
 
-#### Meta-Feature Based Procedures to enhance the efficiency and the interpretability
+#### Meta-Feature Based Procedures to enhance the efficiency and the interpretability, Fine-Tuning Agnostic 
 
+<img width="1324" height="732" alt="Screenshot 2026-12-02 at 22 49 28" src="https://github.com/user-attachments/assets/ad76658a-ea7c-4859-9ee3-3ecf26cda10b" />
 <img width="1024" height="475" alt="Screenshot 2026-12-02 at 22 41 19" src="https://github.com/user-attachments/assets/bd5745a0-7555-49a7-8964-6e9125faa148" />
 <img width="1024" height="475" alt="Screenshot 2026-12-02 at 22 41 06" src="https://github.com/user-attachments/assets/f070e794-1beb-4e0e-ab6c-c4d873f2a822" />
 
