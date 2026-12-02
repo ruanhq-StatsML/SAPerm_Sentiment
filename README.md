@@ -1,7 +1,7 @@
-# Hypothesis Testing Procedure for Distribution Shift with Application on Sentiment Analysis - Meta Features, Fine-Tuning Agnostic and Multi-Modal Attribution<img width="740" height="736" alt="Screenshot 2026-12-02 at 22 51 57" src="https://github.com/user-attachments/assets/628f584e-6ecb-4fe3-8626-88dbcd92194e" />
+# Hypothesis Testing Procedure for Distribution Shift with Application on Sentiment Analysis - Meta Features, Fine-Tuning Agnostic and Multi-Modal Attribution
 
 
-1. **Distribution-shift attribution** Benchmark 15 other existing methods for comparison 
+1. **Distribution-shift Detection via Hypothesis Testing** We leverage CFPerm, RFPerm and R-risk Permutation Test for comparison. We benchmark 15 other existing methods for comparison.
 2. **Meta-Features to enhance the Distribution Shift Detection and Predictive Accuracy** - Enhancing the predictive accuracy for the sentiment analysis as well as the interpretability of the feature selection following the distribution shift detection - subset localization via CFPerm https://github.com/ruanhq-StatsML/CFPerm - To enhance the distribution shift detection power, build some manual features with conventional feature engineering instead of Fine-Tuning! 
 3. **Multi-Modal Interactions for the PO-risk** - Different modalities may provide contrast information regarding whether this modality(image or video or text) contributes positively to the distribution shift? Via the recently developed meta-learner as distance-estimator procedure, we leverage the po(pseudo-outcome) risk to quantify the relative contribution for each of the modal - which can further drill deeper.
 
