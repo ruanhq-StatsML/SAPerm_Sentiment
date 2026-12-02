@@ -1,4 +1,5 @@
-# Hypothesis Testing Procedure for Distribution Shift with Application on Sentiment Analysis and Image Embedding
+# Hypothesis Testing Procedure for Distribution Shift with Application on Sentiment Analysis - Meta Features, Fine-Tuning Agnostic and Multi-Modal Attribution<img width="740" height="736" alt="Screenshot 2026-12-02 at 22 51 57" src="https://github.com/user-attachments/assets/628f584e-6ecb-4fe3-8626-88dbcd92194e" />
+
 
 1. **Distribution-shift attribution** Benchmark 15 other existing methods for comparison 
 2. **Meta-Features to enhance the Distribution Shift Detection and Predictive Accuracy** - Enhancing the predictive accuracy for the sentiment analysis as well as the interpretability of the feature selection following the distribution shift detection - subset localization via CFPerm https://github.com/ruanhq-StatsML/CFPerm - To enhance the distribution shift detection power, build some manual features with conventional feature engineering instead of Fine-Tuning! 
@@ -126,4 +127,5 @@ https://colab.research.google.com/drive/1SyI5dn7d4WPZKPXVXMMxCVZo8PePXOF0
 <img width="1324" height="732" alt="Screenshot 2026-12-02 at 22 49 28" src="https://github.com/user-attachments/assets/ad76658a-ea7c-4859-9ee3-3ecf26cda10b" />
 <img width="1024" height="475" alt="Screenshot 2026-12-02 at 22 41 19" src="https://github.com/user-attachments/assets/bd5745a0-7555-49a7-8964-6e9125faa148" />
 <img width="1024" height="475" alt="Screenshot 2026-12-02 at 22 41 06" src="https://github.com/user-attachments/assets/f070e794-1beb-4e0e-ab6c-c4d873f2a822" />
+<img width="1024" height="1008" alt="Screenshot 2026-12-02 at 22 51 57" src="https://github.com/user-attachments/assets/630d169b-04f8-4b41-a4c1-866ae5282892" />
 
