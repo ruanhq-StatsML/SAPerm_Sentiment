@@ -16,14 +16,13 @@ because the relevant manifold was never materialised. Conventional FE is the int
 ## Experiment
 
 ```bash
-# Real TabPFN (Prior Labs): export TABPFN_TOKEN=... then
+# Shift power + accuracy (C2ST/MMD/risk-gap + TabPFN-series)
 python -m experiments.conventional_fe_tabpfn.run_argument --n-rep 12 --n-perm 40
 
-# Without token: auto-falls back to HistGBM as tabpfn_series_surrogate_hgb
-python -m experiments.conventional_fe_tabpfn.run_argument --n-rep 12 --n-perm 40
+# Broader generalization: XGB / LGBM / HistGBM / MLP / TabPFN-series × datasets
+python -m experiments.conventional_fe_tabpfn.run_multimodel --n-rep 5
 
-# Skip foundation path entirely:
-python -m experiments.conventional_fe_tabpfn.run_argument --n-rep 4 --n-perm 20 --skip-tabpfn
+# Real TabPFN weights: export TABPFN_TOKEN=...
 ```
 
 Outputs: `results/fe_tabpfn_argument.md` + `.json`.

@@ -48,12 +48,41 @@ def engineer_matrix(X_raw: np.ndarray) -> Tuple[np.ndarray, List[str]]:
     return np.column_stack(cols), names
 
 
-def select_block(X_raw: np.ndarray, block: str) -> Tuple[np.ndarray, List[str]]:
+def engineer_matrix_mild(X_raw: np.ndarray, k: int = 6) -> Tuple[np.ndarray, List[str]]:
+    """Mild FE for already-informative tables: z-scores + pairwise products on top-k."""
+    X = np.asarray(X_raw, dtype=float)
+    k = int(min(k, X.shape[1]))
+    Z = X[:, :k]
+    mu, sd = Z.mean(0), Z.std(0) + 1e-6
+    Zs = (Z - mu) / sd
+    cols = [Zs[:, j] for j in range(k)]
+    names = [f"z_{j}" for j in range(k)]
+    for i in range(k):
+        for j in range(i + 1, k):
+            cols.append(Zs[:, i] * Zs[:, j])
+            names.append(f"zinter_{i}_{j}")
+    # a few ratios on first pairs
+    for i, j in ((0, 1), (2, 3)):
+        if j < k:
+            cols.append(Zs[:, i] / (np.abs(Zs[:, j]) + 1e-6))
+            names.append(f"zratio_{i}_{j}")
+    return np.column_stack(cols), names
+
+
+def select_block(
+    X_raw: np.ndarray,
+    block: str,
+    recipe: str = "structural",
+) -> Tuple[np.ndarray, List[str]]:
+    """recipe: structural (ratio-heavy) | mild (for already-strong raw tables)."""
     X_raw = np.asarray(X_raw, dtype=float)
     raw_names = [f"raw_{j}" for j in range(X_raw.shape[1])]
     if block == "raw":
         return X_raw, raw_names
-    eng, eng_names = engineer_matrix(X_raw)
+    if recipe == "mild":
+        eng, eng_names = engineer_matrix_mild(X_raw)
+    else:
+        eng, eng_names = engineer_matrix(X_raw)
     if block == "engineered":
         return eng, eng_names
     if block == "both":
