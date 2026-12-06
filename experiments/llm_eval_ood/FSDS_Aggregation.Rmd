@@ -1,0 +1,48 @@
+---
+title: "Gold/Silver LLM Eval with OOD-as-Regularization"
+author: ""
+date: "`r Sys.Date()`"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
+```
+
+## Scope
+
+Polish of the FSDS multi-block aggregation notes, specialized to **LLM
+evaluation** under a HERO-style observational structure
+([arXiv:2606.29784](https://arxiv.org/abs/2606.29784)):
+
+- Historical rounds: silver labels + sparse **gold** audits (randomized routing).
+- Current round: silver labels only; target remains gold prevalence / win-rate.
+- Shared prompt covariates \(X\) transfer across rounds but may **shift**.
+
+## Method ladder
+
+1. **Majority vote** on silver labels (biased under heterogeneous labelers).
+2. **HERO-1 constant** — EM for \((\alpha_j,\beta_j)\), maximize current \(\mu\) likelihood.
+3. **Covariate prior** — replace constants by \(\alpha_j(x),\beta_j(x)\)
+   (logistic / GBDT / RF / MLP). Labeler decisions in practice are more
+   complex than a linear / constant response.
+4. **OOD-as-regularization** — estimate \(\lambda(x)\) from domain RF / kernel
+   density vs historical \(X\); shrink the complex prior toward the constant
+   HERO prior where current prompts look OOD.
+5. **Control variates** — HERO Step 2 score-level adjustment using historical
+   \(\widehat{m}_X\).
+
+Quality strata (posterior certainty) reuse FSDS pooling: uniform, \(n\)-weighted,
+high-quality-only.
+
+## Python entry points
+
+```python
+from experiments.llm_eval_ood import make_dataset, fit_hero_ood
+out = fit_hero_ood(**{k: make_dataset()[k] for k in [
+    "X_hist","Y_hist","Z_hist","A_hist","R_hist","X_curr","Z_curr","A_curr"]})
+```
+
+FSDS block VIMP pooling and OnlineRFPerm p-value combiners live in
+`aggregation.py` and `pvalue_aggregation.py` for the federated / feature-block
+siblings of the same codebase.
