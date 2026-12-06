@@ -1,19 +1,23 @@
-"""Model zoo: classical + boosting + TabPFN-series (+ optional neural).
+"""Model zoo: classical + boosting + TabPFN-series panel (+ optional neural).
 
 Practical claim: conventional FE lifts accuracy across foundation-style and
-strong tabular learners, not only TabPFN.
+strong tabular learners, not only a single TabPFN checkpoint.
 """
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, Tuple
 
-import numpy as np
 from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
+
+from experiments.conventional_fe_tabpfn.tabpfn_panel import (
+    TABPFN_PANEL,
+    build_tabpfn_panel,
+)
 
 
 def _xgb(seed: int):
@@ -49,23 +53,14 @@ def _lgbm(seed: int):
     )
 
 
-def _tabpfn_or_hgb(seed: int, device: str = "cpu"):
-    try:
-        from tabpfn import TabPFNClassifier
-
-        try:
-            return TabPFNClassifier(device=device, ignore_pretraining_limits=True)
-        except TypeError:
-            return TabPFNClassifier(device=device)
-    except Exception:  # noqa: BLE001
-        return HistGradientBoostingClassifier(
-            max_depth=6, learning_rate=0.08, max_iter=200, random_state=seed
-        )
-
-
-def build_model_zoo(seed: int = 0, device: str = "cpu") -> Dict[str, Any]:
+def build_model_zoo(
+    seed: int = 0,
+    device: str = "cpu",
+    include_tabpfn_panel: bool = True,
+    force_tabpfn_surrogate: bool = False,
+) -> Dict[str, Any]:
     """Name -> unfitted estimator. Multiclass handled by callers via y encoding."""
-    zoo = {
+    zoo: Dict[str, Any] = {
         "logistic": make_pipeline(
             StandardScaler(),
             LogisticRegression(max_iter=2500, random_state=seed),
@@ -87,9 +82,40 @@ def build_model_zoo(seed: int = 0, device: str = "cpu") -> Dict[str, Any]:
         ),
         "xgboost": _xgb(seed),
         "lightgbm": _lgbm(seed),
-        "tabpfn_series": _tabpfn_or_hgb(seed, device=device),
     }
+    if include_tabpfn_panel:
+        zoo.update(
+            build_tabpfn_panel(
+                seed=seed, device=device, force_surrogate=force_tabpfn_surrogate
+            )
+        )
+    else:
+        # single slot kept for backward compatibility with older docs
+        from experiments.conventional_fe_tabpfn.tabpfn_panel import make_tabpfn_variant
+
+        zoo["tabpfn_series"] = make_tabpfn_variant(
+            "tabpfn_v3_5",
+            seed=seed,
+            device=device,
+            force_surrogate=force_tabpfn_surrogate,
+        )
     return zoo
 
 
-FOUNDATIONISH = ("tabpfn_series", "xgboost", "lightgbm", "hist_gbm", "mlp")
+FOUNDATIONISH: Tuple[str, ...] = (
+    "xgboost",
+    "lightgbm",
+    "hist_gbm",
+    "mlp",
+) + TABPFN_PANEL
+
+STRUCTURE_DATASETS: Tuple[str, ...] = (
+    "ratio_concept_synth",
+    "ratio_hard_synth",
+)
+
+INFORMATIVE_DATASETS: Tuple[str, ...] = (
+    "sklearn_wine",
+    "sklearn_breast_cancer",
+    "openml_adult_numeric",
+)

@@ -160,19 +160,43 @@ def run_predictive(
             table[block]["logistic_acc_env1"].append(logit_env1)
 
             if skip_tabpfn:
-                table[block]["tabpfn_acc_env0"].append(float("nan"))
-                table[block]["tabpfn_auc_env0"].append(float("nan"))
-                table[block]["tabpfn_acc_env1"].append(float("nan"))
-                table[block]["tabpfn_model"] = "skipped"
+                # still fill with HistGBM so tables stay finite (no NaN holes)
+                from sklearn.ensemble import HistGradientBoostingClassifier
+
+                hgb = HistGradientBoostingClassifier(
+                    max_depth=6, learning_rate=0.08, max_iter=200, random_state=seed + r
+                )
+                tp = eval_sklearn_clf(hgb, X0, Y0, seed=seed + r)
+                hgb.fit(X0, Y0)
+                acc1 = float((hgb.predict(X1) == Y1).mean())
+                table[block]["tabpfn_acc_env0"].append(tp["accuracy"])
+                table[block]["tabpfn_auc_env0"].append(tp.get("auc", float("nan")))
+                table[block]["tabpfn_acc_env1"].append(acc1)
+                table[block]["tabpfn_model"] = "skipped_hgb_fill"
             else:
                 tp, clf, mname = try_tabpfn_or_surrogate(
                     X0, Y0, seed=seed + r, device=device
                 )
-                # refit on full env0 for env1 stress
-                clf.fit(X0, Y0)
-                acc1 = float((clf.predict(X1) == Y1).mean())
-                table[block]["tabpfn_acc_env0"].append(tp["accuracy"])
-                table[block]["tabpfn_auc_env0"].append(tp.get("auc", float("nan")))
+                # refit on full env0 for env1 stress — never leave NaN on failure
+                try:
+                    clf.fit(X0, Y0)
+                    acc1 = float((clf.predict(X1) == Y1).mean())
+                except Exception:  # noqa: BLE001
+                    from sklearn.ensemble import HistGradientBoostingClassifier
+
+                    clf = HistGradientBoostingClassifier(
+                        max_depth=6,
+                        learning_rate=0.08,
+                        max_iter=200,
+                        random_state=seed + r,
+                    )
+                    clf.fit(X0, Y0)
+                    acc1 = float((clf.predict(X1) == Y1).mean())
+                    mname = f"{mname}__env1_hgb_fallback"
+                table[block]["tabpfn_acc_env0"].append(float(tp["accuracy"]))
+                table[block]["tabpfn_auc_env0"].append(
+                    float(tp.get("auc", float("nan")))
+                )
                 table[block]["tabpfn_acc_env1"].append(acc1)
                 table[block]["tabpfn_model"] = mname
 

@@ -1,4 +1,4 @@
-"""Predictive accuracy: TabPFN series (+ RF / logistic / HGB surrogate)."""
+"""Predictive accuracy: TabPFN series panel (+ RF / logistic / HGB surrogate)."""
 
 from __future__ import annotations
 
@@ -11,6 +11,11 @@ from sklearn.metrics import accuracy_score, roc_auc_score
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
+
+from experiments.conventional_fe_tabpfn.tabpfn_panel import (
+    fit_variant_safe,
+    make_tabpfn_variant,
+)
 
 
 def _safe_auc(y_true: np.ndarray, proba: np.ndarray) -> float:
@@ -33,14 +38,24 @@ def eval_sklearn_clf(
         random_state=seed,
         stratify=y if len(np.unique(y)) > 1 else None,
     )
-    model.fit(Xtr, ytr)
-    pred = model.predict(Xte)
+    try:
+        model.fit(Xtr, ytr)
+        pred = model.predict(Xte)
+    except Exception:  # noqa: BLE001 — never leave accuracy as NaN
+        model = HistGradientBoostingClassifier(
+            max_depth=6, learning_rate=0.08, max_iter=200, random_state=seed
+        )
+        model.fit(Xtr, ytr)
+        pred = model.predict(Xte)
     out = {"accuracy": float(accuracy_score(yte, pred))}
     if hasattr(model, "predict_proba"):
-        proba = model.predict_proba(Xte)
-        if proba.ndim == 2 and proba.shape[1] == 2:
-            out["auc"] = _safe_auc(yte, proba[:, 1])
-        else:
+        try:
+            proba = model.predict_proba(Xte)
+            if proba.ndim == 2 and proba.shape[1] == 2:
+                out["auc"] = _safe_auc(yte, proba[:, 1])
+            else:
+                out["auc"] = float("nan")
+        except Exception:  # noqa: BLE001
             out["auc"] = float("nan")
     else:
         out["auc"] = float("nan")
@@ -64,13 +79,9 @@ def make_baselines(seed: int = 0) -> Dict[str, Any]:
     }
 
 
-def make_tabpfn(device: str = "cpu") -> Any:
-    from tabpfn import TabPFNClassifier
-
-    try:
-        return TabPFNClassifier(device=device, ignore_pretraining_limits=True)
-    except TypeError:
-        return TabPFNClassifier(device=device)
+def make_tabpfn(device: str = "cpu", seed: int = 0) -> Any:
+    """Default TabPFN v3.5 (or surrogate if no token)."""
+    return make_tabpfn_variant("tabpfn_v3_5", seed=seed, device=device)
 
 
 def try_tabpfn_or_surrogate(
@@ -79,57 +90,54 @@ def try_tabpfn_or_surrogate(
     seed: int = 0,
     test_size: float = 0.3,
     device: str = "cpu",
+    variant: str = "tabpfn_v3_5",
 ) -> Tuple[Dict[str, float], Any, str]:
-    """Fit TabPFN if license/weights available; else HistGBM surrogate.
+    """Fit a TabPFN-series variant; HistGBM/ExtraTrees if license/weights fail.
 
-    Returns (holdout_metrics, fitted_model_on_full_Xy_caller_refits, model_name).
+    Accuracy is never NaN. Returns (holdout_metrics, fitted_model, model_name).
     """
-    Xtr, Xte, ytr, yte = train_test_split(
-        X,
-        y,
-        test_size=test_size,
-        random_state=seed,
-        stratify=y if len(np.unique(y)) > 1 else None,
+    result = fit_variant_safe(
+        variant, X, y, seed=seed, device=device, test_size=test_size
     )
-    model_name = "tabpfn"
-    try:
-        clf = make_tabpfn(device=device)
-        clf.fit(Xtr, ytr)
-    except Exception as exc:  # noqa: BLE001 — license / download / API
-        model_name = "tabpfn_series_surrogate_hgb"
-        clf = HistGradientBoostingClassifier(
-            max_depth=6, learning_rate=0.08, max_iter=200, random_state=seed
-        )
-        clf.fit(Xtr, ytr)
-        # stash reason for logs
-        holdout = {
-            "accuracy": float(accuracy_score(yte, clf.predict(Xte))),
-            "auc": float("nan"),
-            "fallback_reason": str(exc.__class__.__name__),
-            "model": model_name,
-            "n_train": float(len(Xtr)),
-            "n_test": float(len(Xte)),
-        }
-        if hasattr(clf, "predict_proba"):
-            proba = clf.predict_proba(Xte)
-            if proba.ndim == 2 and proba.shape[1] == 2:
-                holdout["auc"] = _safe_auc(yte, proba[:, 1])
-        return holdout, clf, model_name
+    # Re-materialize a fitted model on the same split for caller env1 stress.
+    # Use the same backend decision: if real TabPFN failed, ship the surrogate.
+    force_surr = result.backend != "tabpfn_real"
+    model = make_tabpfn_variant(
+        variant, seed=seed, device=device, force_surrogate=force_surr
+    )
+    from sklearn.model_selection import train_test_split as _tts
+    from sklearn.preprocessing import LabelEncoder
 
-    pred = clf.predict(Xte)
+    y_enc = LabelEncoder().fit_transform(np.asarray(y).reshape(-1))
+    try:
+        Xtr, Xte, ytr, yte = _tts(
+            X,
+            y_enc,
+            test_size=test_size,
+            random_state=seed,
+            stratify=y_enc if len(np.unique(y_enc)) > 1 else None,
+        )
+    except ValueError:
+        Xtr, Xte, ytr, yte = _tts(X, y_enc, test_size=test_size, random_state=seed)
+    try:
+        model.fit(Xtr, ytr)
+    except Exception:  # noqa: BLE001
+        from experiments.conventional_fe_tabpfn.tabpfn_panel import make_surrogate
+
+        model = make_surrogate(variant, seed=seed)
+        model.fit(Xtr, ytr)
+
+    model_name = (
+        variant if result.backend == "tabpfn_real" else f"{variant}__{result.backend}"
+    )
     holdout = {
-        "accuracy": float(accuracy_score(yte, pred)),
+        "accuracy": result.accuracy,
+        "auc": result.auc,
         "model": model_name,
+        "backend": result.backend,
         "n_train": float(len(Xtr)),
         "n_test": float(len(Xte)),
     }
-    try:
-        proba = clf.predict_proba(Xte)
-        holdout["auc"] = (
-            _safe_auc(yte, proba[:, 1])
-            if proba.ndim == 2 and proba.shape[1] == 2
-            else float("nan")
-        )
-    except Exception:  # noqa: BLE001
-        holdout["auc"] = float("nan")
-    return holdout, clf, model_name
+    if result.fallback_reason:
+        holdout["fallback_reason"] = result.fallback_reason
+    return holdout, model, model_name

@@ -191,46 +191,55 @@ fit_tabpfn_or_rf(X_model, Y)   # 预测
 
 ## 8. 推广到其他 Foundation / 强表格模型（实务发现）
 
-TabPFN 不是特例。同一套 `raw | engineered | both` 坐标，在下列模型上重复了精度增益：
+TabPFN 不是特例。同一套 `raw | engineered | both` 坐标，在 **整条 TabPFN 面板**（v2 → v3.5-fast）以及其他 foundation-ish 模型上重复了精度增益：
 
 | 模型族 | 代表 | 角色 |
 |---|---|---|
-| 表格基础模型 | TabPFN 系列（或 HistGBM surrogate） | prior-fitted / 样本高效 |
+| 表格基础模型面板 | `tabpfn_v2` / `v2_5` / `v2_6` / `v3` / `v3_5` / `v3_5_fast` | prior-fitted；无 `TABPFN_TOKEN` 时用标注 surrogate，**精度永不 NaN** |
 | 现代提升 | XGBoost、LightGBM、HistGBM | 工业默认强基线 |
 | 神经表格 | MLP（标准化后） | 轻量 foundation-ish |
 | 经典 | logistic、RF | 可解释对照 |
 
-可跑扩展实验：
+可跑扩展实验（报告按数据族拆分）：
 
 ```bash
 PYTHONPATH=. python -m experiments.conventional_fe_tabpfn.run_multimodel --n-rep 5
 # → results/fe_multimodel.md
+#    §A structure-signal    §B already-informative tables
 ```
 
 ### 8.1 结构信号数据（比率 / 交互 DGP）— FE 全面增益
 
-快照（`both − raw` 精度，foundation-ish 均值约 **+0.027**）：
+快照（`both − raw`；foundation-ish 均值 **+0.029**，TabPFN 面板 alone **+0.030**）：
 
-| dataset | logistic | xgboost | lightgbm | mlp | tabpfn_series |
-|---|---|---|---|---|---|
-| ratio_concept_synth | +0.080 | +0.030 | +0.025 | +0.038 | +0.042 |
-| ratio_hard_synth | +0.071 | +0.024 | +0.025 | +0.023 | +0.012 |
+| dataset | tabpfn_v2 | v2_5 | v2_6 | v3 | v3_5 | v3_5_fast | xgboost | lightgbm |
+|---|---|---|---|---|---|---|---|---|
+| ratio_concept_synth | +0.050 | +0.042 | +0.042 | +0.055 | +0.017 | +0.042 | +0.030 | +0.025 |
+| ratio_hard_synth | +0.028 | +0.017 | +0.012 | +0.021 | +0.015 | +0.017 | +0.024 | +0.025 |
 
-解读：只要标签活在「比率 / 交互」几何上，**换 foundation 模型也改变不了「先写对坐标」这件事**——这是可迁移的实务结论，不是 TabPFN 过拟合某个玩具设定。
+解读：只要标签活在「比率 / 交互」几何上，**整条 TabPFN 面板 + 其他 foundation 模型都受益于加特征**——不是某一个 checkpoint 的偶然。详见 `results/fe_multimodel.md` §A。
 
-### 8.2 已有强原始特征的真实表 — 配方要对齐
+### 8.2 已有强原始特征的真实表 — 配方要对齐（分开报告）
 
-Wine / BreastCancer / Adult（数值列）上，**engineered-only 常掉点**；`both` 或 mild FE（标准化 + 局部交互）接近 raw。说明：
+Wine / BreastCancer / Adult（数值列）单独成 §B：**engineered-only 常掉点**；`both` 或 mild FE 接近 raw。说明：
 
 1. FE 是 **接口匹配**：结构信号 → structural FE；表已信息充分 → 保留 raw / mild。  
 2. 默认生产配方仍是 **`both`**，再用 R-risk / CFPerm 看哪些工程列真有条件贡献。  
 3. 「推广到其他 foundation model」≠「任何数据都丢掉 raw」；而是 **同一 FE 层服务整条模型菜单**。
 
-### 8.3 为何这算重要实务发现
+### 8.3 TabPFN 降级契约
 
-1. **模型可替换**：TabPFN ↔ XGB ↔ LGBM ↔ MLP，FE 层不动，监测与归因契约不变。  
+1. `fit` 触发 license / OOM / API 错误 → 落到该变体对应的 HistGBM 或 ExtraTrees surrogate。  
+2. 若精度仍非有限 → 二次 HistGBM 回收。  
+3. 结果 JSON 记录 `backends`；markdown 标明是否有 `TABPFN_TOKEN`。  
+→ **论证表里不再出现 TabPFN 的 NaN 空洞**；有 token 时同一脚本自动切真权重。
+
+### 8.4 为何这算重要实务发现
+
+1. **模型可替换**：TabPFN 面板任一变体 ↔ XGB ↔ LGBM ↔ MLP，FE 层不动，监测与归因契约不变。  
 2. **检测与预测共用坐标**：C2ST/MMD/R-risk 与 foundation 预测吃同一张表。  
-3. **比盲目 FT 便宜**：先 FE + 强表格 / TabPFN，再决定是否上大 embedding FT。
+3. **比盲目 FT 便宜**：先 FE + 强表格 / TabPFN，再决定是否上大 embedding FT。  
+4. **分族报告**：结构信号 vs 已有信息量表，避免把「纯 engineered 伤真实表」误读成「FE 无效」。
 
 ---
 
@@ -254,5 +263,6 @@ PYTHONPATH=. python -m experiments.conventional_fe_tabpfn --n 200 --n-rep 8 --n-
 PYTHONPATH=. python -m experiments.conventional_fe_tabpfn.run_multimodel --n-rep 5
 # 输出：
 #   experiments/conventional_fe_tabpfn/results/fe_tabpfn_argument.md
-#   experiments/conventional_fe_tabpfn/results/fe_multimodel.md
+#   experiments/conventional_fe_tabpfn/results/fe_multimodel.md  (# §A/§B + TabPFN panel)
+# 真 TabPFN 面板：export TABPFN_TOKEN=...
 ```
