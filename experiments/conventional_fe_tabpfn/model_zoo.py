@@ -112,10 +112,23 @@ FOUNDATIONISH: Tuple[str, ...] = (
 STRUCTURE_DATASETS: Tuple[str, ...] = (
     "ratio_concept_synth",
     "ratio_hard_synth",
+    "ratio_sparse_synth",
 )
 
 INFORMATIVE_DATASETS: Tuple[str, ...] = (
     "sklearn_wine",
     "sklearn_breast_cancer",
+    "sklearn_iris",
+    "sklearn_digits",
     "openml_adult_numeric",
+    "openml_diabetes",
+    "openml_banknote",
+    "openml_phoneme",
+    "openml_blood",
+    "openml_credit_g",
+    "openml_kc2",
+    "openml_spambase",
+    "openml_qsar_biodeg",
+    "openml_climate",
+    "openml_steel_plates",
 )
