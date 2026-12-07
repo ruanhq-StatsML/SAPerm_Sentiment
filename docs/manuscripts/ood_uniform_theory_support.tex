@@ -1,0 +1,154 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,bm}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{enumitem}
+
+\hypersetup{colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!60!black}
+
+\title{\textbf{Theoretical Support for OOD-Uniform}\\
+\large Diagnostic Objects, Weight Bus, and Explore-Traffic Identifiability}
+\author{Companion note to \emph{OOD Scores as Regularization} (Ruan, Dec.~2026)\\
+Prototype: \texttt{experiments/ood\_uniform}}
+\date{\today}
+
+\newtheorem{proposition}{Proposition}
+\newtheorem{lemma}{Lemma}
+\newtheorem{remark}{Remark}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We record the minimal theoretical support needed to implement the OOD-Uniform notes as a software bus:
+doubly robust pseudo-outcome risk identities, magnitude scores and attribution shares,
+exponential-tilt exposure calculus, and \emph{explore traffic with a uniform floor} so that
+active gold / PAI selection remains Horvitz--Thompson identifiable.
+No claim of a new universal theorem is made; the goal is a verified interface between
+diagnostics $\Omega_t$ and heterogeneous decision subscribers.
+\end{abstract}
+
+\section{Decision skeleton}
+At information $H_t$, choose
+\begin{equation}
+a_t\in\arg\max_{a\in\mathcal{A}_t}
+\bigl\{\widehat G_t(a)+\beta_t U_t(a)-\lambda_t\Omega_t(a)-\gamma C_t(a)\bigr\},
+\label{eq:ctrl}
+\end{equation}
+including a no-update action~\cite{ooduniform}.
+Here $\Omega_t$ is a \emph{validated action-specific risk proxy}, not automatically the magnitude of shift.
+The operational contract is
+\[
+\text{Detect}\to\text{Attribute}\to\text{Localize}\to\text{Estimate action value}\to\text{Allocate}\to\text{Evaluate independently.}
+\]
+
+\section{Pseudo-outcome objects}
+For batch indicator $T\in\{0,1\}$, covariates $X$ and outcome $Y$, write
+$m_j(x)=\mathbb{E}[Y\mid X=x,T=j]$, $e(x)=P(T=1\mid X=x)$, $\tau(x)=m_1(x)-m_0(x)$.
+The DR pseudo-outcome is
+\begin{equation}
+\psi=\widehat m_1-\widehat m_0+\frac{T(Y-\widehat m_1)}{\widehat e}-\frac{(1-T)(Y-\widehat m_0)}{1-\widehat e}.
+\label{eq:psi}
+\end{equation}
+Define $R_{\mathrm{PO}}(g)=\mathbb{E}[(\psi-g(X))^2]$. Then
+\begin{equation}
+\Delta R_{\mathrm{PO}}
+=R_{\mathrm{PO}}(0)-R_{\mathrm{PO}}(\widehat\tau)
+=\mathbb{E}\bigl[2\widehat\tau\,\psi-\widehat\tau^2\bigr].
+\label{eq:delta}
+\end{equation}
+\begin{lemma}[Algebraic identity]
+Eq.~\eqref{eq:delta} holds pathwise for any integrable $\psi,\widehat\tau$, independently of whether $\widehat\tau=\tau$.
+At a population oracle $g=\tau$ with valid nuisances, $\Delta R_{\mathrm{PO}}=\mathbb{E}[\tau^2]$.
+\end{lemma}
+\begin{remark}
+Finite-sample $\Delta R_{\mathrm{PO}}$ may be negative.
+Time membership is not a randomized treatment; $\tau$ is a conditional contrast, not an intervention effect~\cite{ooduniform}.
+\end{remark}
+
+\section{Scores published on the bus}
+\begin{align}
+s(x)&=\min\bigl\{1,\widehat\tau(x)^2/c^2\bigr\},\\
+h_k&=b_k\Big/\sum_j b_j\quad(b\ge 0),\quad
+\text{or }h\equiv 1/K\text{ if }\sum b=0.
+\end{align}
+Shares discard absolute magnitude; a flat share cannot distinguish arms.
+MMD / domain classifiers measure input shift; the PO contrast measures conditional outcome shift.
+
+\section{Exponential tilt}
+For $s_i\in[0,1]$ and base $q_0$,
+\[
+q_\lambda(i)\propto q_0(i)\,e^{-\lambda s_i}.
+\]
+The maximum relative tilt is $e^{|\lambda|}$. Differentiating under the exponential family gives
+\begin{equation}
+\frac{d}{d\lambda}\mathbb{E}_{q_\lambda}[s]=-\mathrm{Var}_{q_\lambda}(s).
+\label{eq:tilt}
+\end{equation}
+Thus exposure reduction is \emph{mechanical}, not evidence of better learning~\cite{ooduniform}.
+Learning-utility signs require pilot updates (e.g.\ covariance of scores with validation gradients).
+
+\section{Explore traffic and uniform floor}
+For finite-population estimand $\mu=N^{-1}\sum_i Y_i$ and labeled set $O$, remainder $R$, predictor $f$,
+and next-draw probabilities $q_i>0$, the single-step PPI/PAI sketch
+\[
+\widehat\mu_t
+=N^{-1}\Bigl[\sum_{i\in O}Y_i+\sum_{i\in R}f_i+(Y_I-f_I)/q_I\Bigr],\qquad I\sim q,
+\]
+is unbiased for $\mu$ conditional on the past when $q$ is fully known on $R$~\cite{ooduniform}.
+Equal-cost residual-second-moment designs motivate $q_i\propto\sqrt{\widehat{\mathbb{E}}[r_i^2\mid X_i]}$.
+\begin{proposition}[Uniform floor]
+If $q=(1-\varepsilon)q^{\mathrm{acq}}+\varepsilon\,U(\mathcal{E})$ with $\varepsilon\in(0,1]$ on an eligible set $\mathcal{E}$ of size $m$,
+then $q_i\ge\varepsilon/m$ for all $i\in\mathcal{E}$, so Horvitz--Thompson / H\'ajek weights are bounded by $m/\varepsilon$.
+\end{proposition}
+Without a floor, greedy active rules can drive some $q_i\to 0$ and destroy auditability.
+This is the same contract used by ACE explore traffic for gold routing under HERO continuous evaluation.
+
+\section{Intensity after an alarm}
+Let $\lambda_t=0$ before a valid outer alarm; after opening,
+\[
+\lambda_t=\rho\lambda_{t-1}+(1-\rho)\lambda^{\mathrm{val}}_t,
+\]
+with $\lambda^{\mathrm{val}}$ chosen on steering data from a predeclared grid
+$\{0,\pm0.1,\pm0.25,\pm0.5,\pm1,\pm2\}$~\cite{ooduniform}.
+Online FDR assumptions are separate from guarantees on each subsequent taxed action.
+
+\section{Subscriber units (do not mix)}
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+Interface & Coefficient units \\
+\midrule
+Exponential sampler tilt & dimensionless $\lambda$ on $s\in[0,1]$ \\
+Weighted DoE $1+\lambda s$ & dimensionless priority ratio \\
+Bandit tax $u-\lambda h$ & utility units \\
+PAI / gold explore $\pi$ & probabilities with floor $\varepsilon$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Prototype map}
+\texttt{experiments/ood\_uniform} implements Eqs.~\eqref{eq:psi}--\eqref{eq:tilt},
+PAI selection with floor, sampler tilt, and a toy controller.
+\texttt{experiments/hero\_fsds\_active\_eval} consumes the same explore-traffic contract
+for HERO-2* continuous evaluation under shift.
+
+\section{Demo snapshot (seed 0)}
+On a mixed concept/covariate stream, H\'ajek MAE for pool $\mu$ at budget 40:
+uniform $0.0725$; PAI without floor $0.0859$; \textbf{PAI with $\varepsilon=0.05$ floor $0.0379$}.
+The tilt identity~\eqref{eq:tilt} matches to numerical precision
+($\partial_\lambda\mathbb{E}_q[s]\approx -0.0763=-\mathrm{Var}_q(s)$ at $\lambda=0.5$).
+$\Delta R_{\mathrm{PO}}$ equals $R_{\mathrm{PO}}(0)-R_{\mathrm{PO}}(\widehat\tau)$ on null/covariate/concept/mixed audits.
+
+\begin{thebibliography}{9}
+\bibitem{ooduniform}
+H.~Ruan.
+\newblock OOD Scores as Regularization: Unified Technical Notes on Adaptive Statistical and Learning Systems.
+\newblock Working notes, Dec.~5, 2026.
+\bibitem{hero2026}
+X.~Ruan et~al.
+\newblock HERO: Improving the reliability and sensitivity of generative model evaluation using historical data.
+\newblock arXiv:2606.29784, 2026.
+\end{thebibliography}
+\end{document}

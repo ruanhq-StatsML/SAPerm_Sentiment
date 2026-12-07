@@ -1,0 +1,190 @@
+{
+  "po_audit": {
+    "rows": [
+      {
+        "kind": "null",
+        "R_PO_0": 0.47598148353522635,
+        "R_PO_tau": 0.47263388994473304,
+        "delta_R_PO": 0.003347593590493459,
+        "delta_R_PO_identity": 0.003347593590493303,
+        "mean_abs_tau": 0.07985978650194377,
+        "overlap_min_e": 0.38552152123866307,
+        "overlap_max_e": 0.6487333625011065,
+        "n_audit": 600.0
+      },
+      {
+        "kind": "covariate",
+        "R_PO_0": 11.386744468803098,
+        "R_PO_tau": 11.412362084910923,
+        "delta_R_PO": -0.02561761610782287,
+        "delta_R_PO_identity": -0.02561761610782476,
+        "mean_abs_tau": 0.11855597669746279,
+        "overlap_min_e": 0.01,
+        "overlap_max_e": 0.99,
+        "n_audit": 600.0
+      },
+      {
+        "kind": "concept",
+        "R_PO_0": 1.0725016668922203,
+        "R_PO_tau": 0.5686657564220776,
+        "delta_R_PO": 0.5038359104701425,
+        "delta_R_PO_identity": 0.5038359104701426,
+        "mean_abs_tau": 0.6998476591316906,
+        "overlap_min_e": 0.2547329935442353,
+        "overlap_max_e": 0.7069159621676144,
+        "n_audit": 600.0
+      },
+      {
+        "kind": "mixed",
+        "R_PO_0": 1.16432506876822,
+        "R_PO_tau": 0.7775213579753697,
+        "delta_R_PO": 0.3868037107928503,
+        "delta_R_PO_identity": 0.38680371079285036,
+        "mean_abs_tau": 0.6747740443472788,
+        "overlap_min_e": 0.01,
+        "overlap_max_e": 0.99,
+        "n_audit": 600.0
+      }
+    ]
+  },
+  "pai": {
+    "summary": {
+      "uniform": {
+        "mae": 0.0725,
+        "se": 0.01335504185156838
+      },
+      "pai_plain": {
+        "mae": 0.08586692437413859,
+        "se": 0.028570772902971425
+      },
+      "pai_floor": {
+        "mae": 0.03788044779738572,
+        "se": 0.008766081776558271
+      },
+      "pai_po_floor": {
+        "mae": 0.07603029658198067,
+        "se": 0.0035936730581842833
+      }
+    },
+    "n_rep": 8,
+    "budget": 40
+  },
+  "tilt": {
+    "rows": [
+      {
+        "lam": 0.0,
+        "mean_s_under_q": 0.8489425736094403,
+        "max_tilt": 1.0,
+        "ess": 1199.9999999999998
+      },
+      {
+        "lam": 0.25,
+        "mean_s_under_q": 0.832679470068123,
+        "max_tilt": 1.2840254166877414,
+        "ess": 1194.8573546285131
+      },
+      {
+        "lam": 0.5,
+        "mean_s_under_q": 0.8145634561508562,
+        "max_tilt": 1.6487212707001282,
+        "ess": 1177.2776505281656
+      },
+      {
+        "lam": 1.0,
+        "mean_s_under_q": 0.772341962128341,
+        "max_tilt": 2.718281828459045,
+        "ess": 1093.664169085341
+      },
+      {
+        "lam": 2.0,
+        "mean_s_under_q": 0.6633132711080347,
+        "max_tilt": 7.38905609893065,
+        "ess": 746.9086614059335
+      }
+    ],
+    "finite_diff_dEs_dlam": -0.07634792777455601,
+    "neg_var_q": -0.07633216088977818
+  },
+  "controller": {
+    "path": [
+      {
+        "t": 0,
+        "alarm": false,
+        "lam": 0.0,
+        "action": "exploit_model"
+      },
+      {
+        "t": 1,
+        "alarm": false,
+        "lam": 0.0,
+        "action": "exploit_model"
+      },
+      {
+        "t": 2,
+        "alarm": false,
+        "lam": 0.0,
+        "action": "exploit_model"
+      },
+      {
+        "t": 3,
+        "alarm": false,
+        "lam": 0.0,
+        "action": "exploit_model"
+      },
+      {
+        "t": 4,
+        "alarm": true,
+        "lam": 0.5,
+        "action": "exploit_model"
+      },
+      {
+        "t": 5,
+        "alarm": true,
+        "lam": 0.5,
+        "action": "exploit_model"
+      },
+      {
+        "t": 6,
+        "alarm": true,
+        "lam": 0.5,
+        "action": "exploit_model"
+      },
+      {
+        "t": 7,
+        "alarm": true,
+        "lam": 0.5,
+        "action": "exploit_model"
+      },
+      {
+        "t": 8,
+        "alarm": false,
+        "lam": 0.44,
+        "action": "exploit_model"
+      },
+      {
+        "t": 9,
+        "alarm": false,
+        "lam": 0.389,
+        "action": "exploit_model"
+      },
+      {
+        "t": 10,
+        "alarm": true,
+        "lam": 0.40565,
+        "action": "exploit_model"
+      },
+      {
+        "t": 11,
+        "alarm": false,
+        "lam": 0.3598025,
+        "action": "exploit_model"
+      }
+    ]
+  },
+  "meta": {
+    "seed": 0,
+    "n_rep": 8,
+    "budget": 40,
+    "notes": "docs/manuscripts/OOD_Uniform_Notes.pdf"
+  }
+}

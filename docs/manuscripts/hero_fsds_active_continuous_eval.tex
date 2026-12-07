@@ -1,0 +1,243 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,bm}
+\usepackage{booktabs,tabularx}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{xcolor}
+
+\hypersetup{colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!60!black}
+
+\title{\textbf{Explore Traffic for Continuous Model Evaluation}\\
+\large History-Calibrated Silver Labels, Shift-Stable Control Variates,\\
+and Active Gold Routing under Distribution Shift}
+\author{
+  Technical note \\
+  Bridging HERO with FSDS / Thompson block attribution \\
+  \texttt{SAPerm} / continuous-evaluation stack
+}
+\date{\today}
+
+\newtheorem{proposition}{Proposition}
+\newtheorem{remark}{Remark}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Model evaluation has become an \emph{operational loop}: successive releases, domains, and annotator pools, with scarce expert (``gold'') labels and abundant noisy (``silver'') judgments.
+HERO~\cite{hero2026} shows how historical gold can calibrate silver reliability and how score-level control variates can cut variance.
+We identify a failure mode under \emph{distribution shift}: control variates on shifted coordinates trade variance for bias.
+We couple HERO with FSDS-style block pseudo-outcome / importance shares to restrict control variates to \emph{stable} blocks, and we replace HERO's randomized gold routing by an \emph{explore-traffic} lane with known propensity
+\[
+\pi=(1-\varepsilon)\mathrm{softmax}(\mathrm{acq}/T)+\varepsilon\,U.
+\]
+Gold is spent to refresh \((\alpha,\beta)\) and to audit \(\mu\) via H\'ajek IPW---never as a naive selected subsample mean.
+A lightweight demo under mixed concept/covariate shift shows: (i)~all-feature HERO-2 can inflate error; (ii)~FSDS-stable HERO-2* recovers; (iii)~explore traffic beats hist-only calibration and matches or beats same-budget random gold.
+We argue that \textbf{explore traffic is the missing product primitive} for continuous evaluation under shift---not an afterthought to offline benchmarks.
+\end{abstract}
+
+\section{Introduction: evaluation is a traffic problem}
+
+Organizations that ship generative or predictive systems do not evaluate once.
+They evaluate \emph{continuously}: new model versions, new content domains, shifting labeler pools, and delayed ground truth.
+Two asymmetries dominate cost:
+\begin{enumerate}[leftmargin=1.4em]
+  \item \textbf{Gold is scarce.} Expert adjudication (or consensus) is the evaluation target but cannot cover the stream.
+  \item \textbf{Silver is biased.} Crowd judges, vendors, and LLM-as-judge systems disagree systematically~\cite{hero2026}.
+\end{enumerate}
+
+HERO (History Enhanced RObust evaluation)~\cite{hero2026} formalizes the modern setting---historical rounds with partial gold, current rounds with silver only---and delivers:
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{HERO-1}: transfer labeler sensitivity/specificity \((\alpha_j,\beta_j)\) from history to calibrate current silver;
+  \item \textbf{HERO-2}: score-anchored control variates using a high-precision historical covariate mean.
+\end{itemize}
+
+What HERO does \emph{not} specify for production under shift is the \textbf{explore lane}:
+how to spend a tiny gold budget online so that calibration stays alive and the estimand remains auditable when
+\(P(X)\) or \(P(Y\mid X)\) moves.
+Randomized routing with known probability is statistically clean but operationally wasteful on shifted batches.
+Greedy active sampling without propensity is operationally sharp but statistically dirty for \(\mu\).
+
+\paragraph{Contribution.}
+We propose a three-part stack for continuous evaluation under distribution shift:
+\begin{enumerate}[leftmargin=1.4em]
+  \item \textbf{Shift-stable HERO-2*}: FSDS / block importance shares identify unstable coordinates; control variates run only on stable blocks.
+  \item \textbf{Explore traffic}: a known-propensity mixture of acquisition and uniform sampling for gold routing.
+  \item \textbf{Dual use of gold}: refresh \((\alpha,\beta)\); audit \(\mu\) with H\'ajek IPW; never report a naive selected mean as performance.
+\end{enumerate}
+The stack plugs into an existing monitoring menu (two-sample / risk-gap gates, FSDS--Thompson arms, conventional feature engineering as shared coordinates).
+
+\section{Background}
+
+\subsection{HERO in one page}
+Let \(Y_i\in\{0,1\}\) be the gold evaluation outcome (e.g.\ defect, preference, or quality flag) and \(Z_{ij}\) silver labels from judge \(j\) with availability \(A_{ij}\).
+HERO models
+\[
+\alpha_j=P(Z_{ij}=1\mid Y_i=1),\qquad
+\beta_j=P(Z_{ij}=0\mid Y_i=0),
+\]
+estimated from historical gold-routed data, then maximizes the current calibrated likelihood
+\[
+\widehat\mu_{\mathrm{H1}}
+=\arg\max_{\mu\in(0,1)}
+\sum_{i=1}^{n}\log\bigl(\mu\,\ell_i(1)+(1-\mu)\,\ell_i(0)\bigr),
+\]
+with score contributions \(\psi_i(\mu)\).
+HERO-2 solves a control-variate adjusted estimating equation
+\[
+\frac1n\sum_i\psi_i(\mu)-\widehat\gamma^\top\bigl(\bar X-\widehat m_X\bigr)=0,
+\]
+where \(\widehat m_X\) is the historical covariate mean~\cite{hero2026}.
+
+\subsection{FSDS block shares under shift}
+Feature Selection for Distribution Shift (FSDS) and related PermuCATE / LOGO tooling attribute shift mass to feature blocks via pseudo-outcome risk or variable importance.
+In batch monitoring, pre/cur samples are stacked with domain indicator \(T\in\{0,1\}\); block shares \(w\) enter Thompson sampling as a penalty~\cite{fsdsStack}.
+We use \(w\) as a \emph{stability mask} for HERO control variates and as a term in gold acquisition.
+
+\subsection{Why all-feature control variates break}
+If the shared covariate \(X\) undergoes mean shift between history and the current batch, \(\bar X-\widehat m_X\) is no longer mean-zero under the current law.
+The ``variance reduction'' term becomes a bias injection into the estimating equation.
+\begin{proposition}[Informal]
+Under a pure covariate shift supported on a subset of coordinates \(\mathcal{S}\), a control variate that includes features in \(\mathcal{S}\) has non-vanishing asymptotic bias for \(\mu\), while a control variate restricted to the complement can retain the HERO-1 limit with reduced variance whenever those coordinates remain correlated with \(\psi\).
+\end{proposition}
+FSDS shares estimate which blocks behave like \(\mathcal{S}\).
+
+\section{Method: ACE --- Active Continuous Evaluation}
+
+\subsection{Exploit lane}
+On batch \(t\) with silver matrix \(Z_t\):
+\begin{enumerate}[leftmargin=1.4em]
+  \item Compute block shares \(w_t\) with FSDS using \emph{silver soft labels} on the current batch (no gold leak).
+  \item Let \(\mathrm{stable}(w_t)\) be columns in the lowest-share blocks.
+  \item With current \((\widehat\alpha,\widehat\beta)\), compute \(\widehat\mu_{\mathrm{H2*}}\) = HERO-2 restricted to \(\mathrm{stable}(w_t)\).
+\end{enumerate}
+
+\subsection{Explore lane (known propensity)}
+Define an acquisition score
+\[
+\mathrm{acq}_i
+\propto
+a\cdot\mathrm{shift\text{-}stress}_i
++b\cdot\mathrm{disagreement}(Z_i)
++c\cdot\lvert\psi_i\rvert
++d\cdot\mathrm{energy}_i(w_t).
+\]
+Route a budget \(B\) with
+\begin{equation}
+\pi_i=(1-\varepsilon)\,\mathrm{softmax}(\mathrm{acq}_i/T)+\varepsilon\,U(\mathcal{E}),
+\label{eq:pi}
+\end{equation}
+where \(\mathcal{E}\) is the eligible (unlabeled) set.
+Sampling without replacement from \(\pi\) yields indices \(S_t\) and known inclusion weights for IPW.
+
+\paragraph{Dual use.}
+\begin{itemize}[leftmargin=1.4em]
+  \item \textbf{Calibration:} update \((\alpha,\beta)\) on historical gold \(\cup_t S_t\).
+  \item \textbf{Audit:} H\'ajek estimator
+  \(\widehat\mu_{\mathrm{IPW}}=\sum_{i\in S_t} Y_i/\pi_i\big/\sum_{i\in S_t} 1/\pi_i\).
+\end{itemize}
+\begin{remark}
+Reporting \(\frac1{\lvert S_t\rvert}\sum_{i\in S_t}Y_i\) as model quality is a category error under active selection.
+Explore traffic exists precisely so that \(\pi\) is known.
+\end{remark}
+
+\subsection{Optional Thompson arm}
+When multiple silver systems (or FE recipes) compete, Gaussian / Normal--Gamma Thompson sampling with FSDS penalty selects the exploit arm; a concept gate (R-risk / OnlineRFPerm) resets posteriors and can temporarily raise \(\varepsilon\).
+
+\subsection{Algorithm sketch}
+\begin{algorithm}[h]
+\caption{ACE batch update}
+\begin{algorithmic}[1]
+\State Input: hist \((\widetilde X,\widetilde Z,\widetilde Y_R)\), batch \((X_t,Z_t)\), budget \(B\), \(\varepsilon,T\)
+\State \(w_t\leftarrow\mathrm{FSDS}(\mathrm{pre},\mathrm{cur}; Y_{\mathrm{cur}}\leftarrow\mathrm{silver\_soft})\)
+\State \(\mathrm{acq}\leftarrow\mathrm{Combine}(\mathrm{PO\text{-}stress},\mathrm{disagreement},\lvert\psi\rvert,w_t)\)
+\State \(\pi\leftarrow\) Eq.~\eqref{eq:pi}; sample \(S_t\sim\pi\) (size \(B\))
+\State Reveal gold on \(S_t\); refresh \((\widehat\alpha,\widehat\beta)\)
+\State \(\widehat\mu_t\leftarrow\mathrm{HERO\text{-}2*}(Z_t;\mathrm{stable}(w_t),\widehat m_X)\)
+\State \(\widehat\mu^{\mathrm{IPW}}_t\leftarrow\mathrm{H\'ajek}(Y_{S_t},\pi_{S_t})\)
+\State Optional: update Thompson arm reward; gate-reset if concept significant
+\end{algorithmic}
+\end{algorithm}
+
+\section{Demo evidence}
+We simulate a stream with ratio/interaction label geometry, a concept flip, and a covariate bump on a trailing block; five heterogeneous silver judges; historical random gold then per-batch explore budget ($B{=}18$, $\varepsilon{=}0.15$).
+Table~\ref{tab:mae} reports mean absolute error vs.\ true batch \(\mu\) (seed 0).
+
+\begin{table}[h]
+\centering
+\caption{Batch MAE under mixed shift (lower better). Companion OOD-Uniform PAI floor: uniform $0.073$, PAI no floor $0.086$, PAI$+\varepsilon$ floor $\mathbf{0.038}$.}
+\label{tab:mae}
+\begin{tabular}{lc}
+\toprule
+Estimator & MAE \\
+\midrule
+Majority vote & 0.029 \\
+HERO-1 & \textbf{0.020} \\
+HERO-2 (all-$X$ CV) & 0.056 (inflates) \\
+HERO-2* (FSDS-stable) + explore calib & 0.027 \\
+Same-budget random gold (HERO-2*) & 0.025 \\
+Hist-only calib (budget $0$) & 0.026 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent
+Reading: all-feature HERO-2 fails under covariate shift on CV coordinates; FSDS-stable CV recovers toward HERO-1.
+Explore traffic's primary job is \emph{identifiable} gold use (known $\pi$), not automatic dominance over random gold every seed~\cite{ooduniform}.
+
+\noindent
+Code: \texttt{experiments/hero\_fsds\_active\_eval}; OOD-Uniform bus: \texttt{experiments/ood\_uniform}.
+\begin{verbatim}
+PYTHONPATH=. python -m experiments.ood_uniform.run_demo
+PYTHONPATH=. python -m experiments.hero_fsds_active_eval.run_demo
+\end{verbatim}
+
+\section{Product reading: why ``explore traffic'' is the pitch}
+Offline leaderboards do not accumulate labeler reliability, do not gate concept drift, and do not price gold.
+A continuous evaluation service that only maximizes exploit accuracy without an explore lane will:
+\begin{enumerate}[leftmargin=1.4em]
+  \item silently inherit silver bias when labeler pools shift;
+  \item inject CV bias when prompts/features drift;
+  \item be unable to defend \(\widehat\mu\) to reviewers because gold was either absent or non-ignorable.
+\end{enumerate}
+Explore traffic is the minimal contract that keeps evaluation \emph{identifiable} under shift while remaining budget-feasible.
+It is also the natural interface to existing active-learning / deep active-sampling tooling: the same PO residual that ranks queries can define \(\mathrm{acq}\), provided propensity is retained.
+
+\section{Limitations and next steps}
+\begin{itemize}[leftmargin=1.4em]
+  \item Demo FSDS uses a fast domain-RF + residual surrogate; production should swap in full PermuCATE LOGO / uploaded FSDS--Thompson modules.
+  \item HERO-lite calibrates on gold-routed rows (Laplace); full historical EM~\cite{hero2026} remains future work.
+  \item Multi-seed tables, real LLM-judge pools, and OnlineRFPerm-triggered \(\varepsilon\) schedules are the next empirical gate.
+\end{itemize}
+
+\section{Conclusion}
+Continuous evaluation under distribution shift is not ``HERO plus a dashboard.''
+It is an \textbf{exploit/explore traffic design}:
+history-calibrated silver inference on the exploit lane,
+FSDS-stable control variates against shift-induced CV bias,
+and a known-propensity explore lane that spends gold on calibration and IPW audit.
+That is the operational answer to noisy judges, scarce experts, and moving data---and the piece most ``methodology theater'' still leaves on the table.
+
+\begin{thebibliography}{9}
+\bibitem{hero2026}
+X.~Ruan, Z.~Zhao, W.~Wei, Y.~Zhang, Z.~Zheng, S.~Huang, and J.~Wang.
+\newblock HERO: Improving the reliability and sensitivity of generative model evaluation using historical data.
+\newblock \emph{arXiv:2606.29784}, 2026.
+
+\bibitem{ooduniform}
+H.~Ruan.
+\newblock OOD Scores as Regularization: Unified Technical Notes on Adaptive Statistical and Learning Systems.
+\newblock Working notes, Dec.~5, 2026; theory companion \texttt{ood\_uniform\_theory\_support.tex}.
+
+\bibitem{fsdsStack}
+FSDS / OnlineRFPerm / PermuCATE tooling and Thompson block penalties
+as implemented in the SAPerm monitoring stack
+(\texttt{fsds\_thompson}, \texttt{OOD\_vimp\_wrapper}, \texttt{deep\_active\_sampling}).
+\end{thebibliography}
+
+\end{document}

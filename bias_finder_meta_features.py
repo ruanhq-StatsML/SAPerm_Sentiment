@@ -86,7 +86,17 @@ get_embedding_wrapper('dataset/RQ-sarc-notsarc.csv', text_col = 'text', MODEL_CO
 get_embedding_wrapper('dataset/HYP-sarc-notsarc.csv', text_col = 'text', MODEL_CONFIGS = MODEL_CONFIGS)
 #Testing the train, test
 
-def concatenate_meta_features()
+def concatenate_meta_features(X_raw, block: str = "both"):
+    """Append conventional FE block to raw tabular features.
+
+    Thin wrapper around experiments.conventional_fe_tabpfn.features.select_block
+    so BiasFinder-style pipelines can reuse the same FE recipe used in the
+    TabPFN shift-power / accuracy argument.
+    """
+    from experiments.conventional_fe_tabpfn.features import select_block
+
+    X, names = select_block(X_raw, block=block)
+    return X, names
 
 
 
