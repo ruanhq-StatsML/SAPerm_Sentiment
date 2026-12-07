@@ -1,10 +1,8 @@
 \documentclass[11pt]{article}
 
 % Outside thesis scope.
-% Point: OOD-as-regularization is not ``a heuristic λ''.
-% It is the Lagrangian dual of an explicit OOD-tolerance constraint
-% (a degree of tolerated shift / score exposure), with risk bounds
-% when the tolerance is interpreted as an ambiguity radius.
+% Punchline: the primitive is an OOD tolerance degree δ.
+% Score regularization is its Lagrangian dual --- not a heuristic.
 
 \usepackage[margin=1in]{geometry}
 \usepackage{amsmath,amssymb,amsthm,bm,mathtools}
@@ -12,6 +10,9 @@
 \usepackage{hyperref}
 \usepackage{enumitem}
 \usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{tcolorbox}
+\tcbuselibrary{breakable,skins}
 
 \hypersetup{colorlinks=true,linkcolor=blue!45!black,citecolor=blue!45!black,urlcolor=blue!55!black}
 
@@ -23,327 +24,383 @@
 \newtheorem{remark}{Remark}
 \theoremstyle{plain}
 \newtheorem{theorem}{Theorem}
+\theoremstyle{definition}
+\newtheorem{warning}{Warning}
 
 \newcommand{\R}{\mathbb{R}}
 \newcommand{\E}{\mathbb{E}}
 \newcommand{\Var}{\mathrm{Var}}
 \newcommand{\Prob}{\mathbb{P}}
 \newcommand{\TV}{\mathrm{TV}}
-\newcommand{\law}{\mathcal{L}}
 \newcommand{\Kl}{\mathrm{KL}}
 
-\title{\textbf{A Degree of OOD Tolerance:\\
-From Hard Constraints to Dual Regularization}\\[0.35em]
+\title{\textbf{A Degree of OOD Tolerance}\\[0.25em]
+\large From a Hard Constraint to Dual Score Regularization\\[0.35em]
 \large Theoretical Notes (Outside Thesis Scope)}
 \author{
-Not a heuristic recipe: an explicit tolerance level $\delta$ defines a feasible set;\\
-the familiar score penalty is its Lagrangian dual under standard convexity.\\[0.3em]
-\small Companion to \emph{OOD Scores as Regularization} (Ruan, Dec.~2026).
+\small The primitive is a tolerance level $\delta$.\\
+\small The familiar penalty $\lambda\,\E_q[s]$ is its Lagrangian dual under convexity.\\[0.35em]
+\small Companion to \emph{OOD Scores as Regularization} (Ruan, Dec.~2026).\\
+\small Not a thesis chapter. Not a claim of universal optimality.
 }
 \date{\today}
 
 \begin{document}
 \maketitle
 
+\begin{tcolorbox}[
+  colback=gray!6, colframe=black!60, boxrule=0.6pt, arc=1pt,
+  left=6pt, right=6pt, top=5pt, bottom=5pt,
+  title=\textbf{One-line claim}
+]
+Declare how much OOD you are willing to tolerate ($\delta$).
+Optimize task risk subject to that constraint.
+Under convexity, score regularization is exactly the dual of that choice---
+$\lambda$ is the shadow price of one unit of tolerance, not a folklore knob.
+\end{tcolorbox}
+
 \begin{abstract}
-We formalize ``using an OOD score as regularization'' as optimization under an
-explicit \emph{OOD tolerance degree} $\delta\ge 0$.
-The primal problem minimizes a task risk subject to a bound on expected score
-exposure (or on a distributional ambiguity radius).
-Under convexity, the Lagrangian dual recovers an additive score penalty with
-multiplier $\lambda\ge 0$; complementary slackness links the chosen $\lambda$
-to binding tolerance.
-When $\delta$ is interpreted as a total-variation (or related) radius, standard
-change-of-measure inequalities give explicit risk gaps between the reference law
-and laws inside the tolerance ball.
-The notes separate: (i)~constraint/dual algebra that is exact;
-(ii)~ambiguity-set risk bounds that need a metric interpretation of $\delta$;
-(iii)~empirical score construction, which remains a modeling choice.
-No thesis claim; no universal optimality claim.
+We give a clean theoretical status to ``OOD score as regularization.''
+The starting object is an explicit \emph{OOD tolerance degree} $\delta\ge 0$:
+minimize a convex task risk subject to a bound on score exposure
+$\E_q[s]\le\delta$ (or, in a second reading, subject to membership in a
+distributional ambiguity ball of radius $\delta$).
+Strong duality recovers the additive penalty $R(q)+\lambda\E_q[s]$ with
+complementary slackness tying $\lambda$ to a binding tolerance.
+Along an exponential tilt path, exposure decreases monotonically in $\lambda$,
+so meeting $\delta$ is a monotone search.
+When $\delta$ is a total-variation or KL radius, standard change-of-measure
+arguments give explicit risk certificates.
+Empirical construction of $s$ remains modeling; the constraint/dual logic does not.
+These notes are outside thesis scope.
 \end{abstract}
 
 \tableofcontents
 
-\section{Motivation: tolerance is the primitive, $\lambda$ is dual}
+%======================================================================
+\section{The mistake to avoid}
+%======================================================================
 
-In applications one rarely wants ``zero OOD.''
-One wants a controlled allowance: train, evaluate, or allocate while keeping
-shift exposure below a degree $\delta$.
 Writing only
-\[
-\min_\theta\ \widehat R(\theta)+\lambda\,\Omega(s;\theta)
-\]
-hides the design choice of $\delta$ inside an opaque $\lambda$.
-The theoretically cleaner object is the \emph{primal tolerance constraint};
-regularization is then dual, not heuristic.
-
-%----------------------------------------------------------------------
-\section{OOD tolerance degree}
-%----------------------------------------------------------------------
-
-\begin{definition}[Score and exposure]
-Let $s=s(Z;H)\in[0,1]$ be a predictable diagnostic score (magnitude of
-conditional contrast, calibrated risk proxy, etc.).
-For a sampling/action law $q$ (or model-induced data weights), the
-\emph{score exposure} is
 \begin{equation}
-E(q)\,:=\,\E_{Z\sim q}[s(Z;H)].
-\label{eq:exposure}
+\min_{\theta}\ \widehat R(\theta)+\lambda\,\Omega(s;\theta)
+\label{eq:folk}
+\end{equation}
+treats $\lambda$ as the design choice.
+In product and research language one almost never wants ``zero OOD'';
+one wants a controlled allowance.
+That allowance is a number $\delta$.
+Equation~\eqref{eq:folk} hides $\delta$ inside $\lambda$ and invites cargo-cult
+tuning.
+
+\begin{center}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Folklore & This note \\
+\midrule
+``Add an OOD penalty.'' & ``Fix a tolerance $\delta$; dualize.'' \\
+$\lambda$ is a vibe. & $\lambda$ is a shadow price. \\
+Large $s$ $\Rightarrow$ suppress. & Large $s$ $\Rightarrow$ measure or constrain. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%======================================================================
+\section{Score, exposure, tolerance}
+%======================================================================
+
+\begin{definition}[Diagnostic score]
+Let $Z$ be a data unit and $H$ the pre-decision information.
+A score $s=s(Z;H)\in[0,1]$ is \emph{predictable}: it is $H$-measurable
+(and may use unlabeled $X$), and does not peek at held-out labels used to
+evaluate the same action it selected.
+\end{definition}
+
+\begin{definition}[Exposure]
+For a sampling or decision law $q$,
+\begin{equation}
+E(q)\,:=\,\E_{Z\sim q}\bigl[s(Z;H)\bigr].
+\label{eq:E}
 \end{equation}
 \end{definition}
 
 \begin{definition}[OOD tolerance degree]
 Fix $\delta\in[0,1]$.
-A decision/training law $q$ (or parameter $\theta$ inducing weights $q_\theta$)
-is \emph{$\delta$-OOD-tolerant} (relative to $s$) if
+The law $q$ is \emph{$\delta$-OOD-tolerant} (relative to $s$) if
 \begin{equation}
-E(q)\le \delta.
+E(q)\le\delta.
 \label{eq:tol}
 \end{equation}
 We call $\delta$ the \emph{OOD tolerance degree}.
 \end{definition}
 
-\begin{remark}[Two readings of $\delta$]
-\begin{enumerate}[leftmargin=1.4em]
-  \item \textbf{Exposure reading:} $\delta$ caps average high-shift mass under $q$
-        (natural for sampler tilts and replay).
-  \item \textbf{Ambiguity reading:} $\delta$ is the radius of a distributional
-        neighborhood around a reference law $P_0$ (natural for DRO / robustness
-        certificates). Section~\ref{sec:ambiguity} treats this reading.
+\begin{remark}[Two legitimate readings]
+\label{rem:two}
+\begin{enumerate}[leftmargin=1.25em]
+  \item \textbf{Exposure reading.}
+  $\delta$ caps average high-shift mass under $q$
+  (samplers, replay, gold routing, mixture weights).
+  \item \textbf{Ambiguity reading.}
+  $\delta$ is the radius of a neighborhood of a reference law $P_0$
+  (DRO / robustness certificates); see Section~\ref{sec:amb}.
 \end{enumerate}
-Both are ``a degree of tolerance''; they are not automatically the same number
-unless $s$ is tied to a divergence by construction.
+Both are degrees of tolerance.
+They coincide numerically only after calibration of $s$ to a divergence.
 \end{remark}
 
-%----------------------------------------------------------------------
-\section{Primal problem and dual regularization}
-%----------------------------------------------------------------------
+%======================================================================
+\section{Primal tolerance, dual regularization}
+%======================================================================
 
-Let $\mathcal{Q}$ be a convex set of feasible laws (or a convex parameter set
-identified with laws).
-Let $R:\mathcal{Q}\to\R$ be a convex task risk (population or empirical convex
-surrogate).
+Let $\mathcal{Q}$ be a nonempty convex set of feasible laws
+(or a convex parameter set identified with laws).
+Let $R:\mathcal{Q}\to\R$ be convex and continuous (population risk or a convex
+empirical surrogate).
 
-\begin{definition}[Tolerance-constrained learning]
+\begin{definition}[Tolerance-constrained problem]
 \begin{equation}
-\min_{q\in\mathcal{Q}}\ R(q)
+\min_{q\in\mathcal{Q}}\; R(q)
 \qquad\text{subject to}\qquad
 E(q)\le\delta.
 \tag{P$_\delta$}
-\label{eq:primal}
+\label{eq:P}
 \end{equation}
 \end{definition}
 
 \begin{definition}[Lagrangian]
 For $\lambda\ge 0$,
-\begin{equation}
-L(q,\lambda)\,:=\,R(q)+\lambda\bigl(E(q)-\delta\bigr).
-\label{eq:L}
-\end{equation}
-The dual function is $g(\lambda)=\inf_{q\in\mathcal{Q}}L(q,\lambda)$, and the dual problem is
-$\sup_{\lambda\ge 0}g(\lambda)$.
+\[
+L(q,\lambda)=R(q)+\lambda\bigl(E(q)-\delta\bigr).
+\]
 \end{definition}
 
-\begin{theorem}[Dual recovery of score regularization]
-\label{thm:dual}
-Assume $\mathcal{Q}$ is convex, $R$ and $E$ are convex and continuous on
-$\mathcal{Q}$, and Slater's condition holds: there exists $q^\circ\in\mathcal{Q}$
-with $E(q^\circ)<\delta$.
-Then strong duality holds for~\eqref{eq:primal}:
-\[
-\inf_{q\in\mathcal{Q}:\,E(q)\le\delta}R(q)
-=\sup_{\lambda\ge 0}\inf_{q\in\mathcal{Q}}\Bigl\{R(q)+\lambda E(q)\Bigr\}-\lambda\delta.
-\]
-In particular, any primal-dual optimal pair $(q^\star,\lambda^\star)$ satisfies
+\begin{assumption}[Slater]
+There exists $q^\circ\in\mathcal{Q}$ with $E(q^\circ)<\delta$.
+\end{assumption}
+
+\begin{theorem}[Score regularization is dual to tolerance]
+\label{thm:main}
+Assume $E$ is convex and continuous on $\mathcal{Q}$.
+Under Slater's condition, strong duality holds for~\eqref{eq:P}:
 \begin{equation}
-q^\star\in\arg\min_{q\in\mathcal{Q}}\Bigl\{R(q)+\lambda^\star E(q)\Bigr\},
-\label{eq:reg}
+\inf_{\substack{q\in\mathcal{Q}\\ E(q)\le\delta}} R(q)
+=
+\sup_{\lambda\ge 0}\
+\inf_{q\in\mathcal{Q}}\Bigl\{R(q)+\lambda E(q)\Bigr\}
+-\lambda\delta.
+\label{eq:duality}
 \end{equation}
-i.e.\ \emph{score regularization with multiplier $\lambda^\star$}, together with
-complementary slackness
-\begin{equation}
-\lambda^\star\bigl(E(q^\star)-\delta\bigr)=0.
+Any primal-dual optimum $(q^\star,\lambda^\star)$ satisfies
+\begin{align}
+q^\star&\in\arg\min_{q\in\mathcal{Q}}\Bigl\{R(q)+\lambda^\star E(q)\Bigr\},
+\label{eq:reg}\\
+\lambda^\star\bigl(E(q^\star)-\delta\bigr)&=0.
 \label{eq:cs}
-\end{equation}
+\end{align}
 \end{theorem}
 \begin{proof}
-Standard convex duality with inequality constraints
-(e.g.\ Boyd--Vandenberghe, Ch.~5): under Slater, strong duality and saddle-point
-optimality conditions yield~\eqref{eq:reg}--\eqref{eq:cs}.
+Convex inequality-constrained duality
+(Boyd--Vandenberghe, Ch.~5): Slater $\Rightarrow$ zero duality gap and
+existence of a dual optimum; saddle-point conditions are~\eqref{eq:reg}--\eqref{eq:cs}.
 \end{proof}
 
-\begin{corollary}[How to read $\lambda$]
-If the constraint is slack at optimum ($E(q^\star)<\delta$), then $\lambda^\star=0$:
-no OOD penalty is needed.
-If $\lambda^\star>0$, the tolerance is binding: $E(q^\star)=\delta$.
-Thus $\lambda$ is not a free ``vibe coefficient''; it is the shadow price of
-one unit of OOD tolerance.
+\begin{corollary}[Reading $\lambda^\star$]
+\label{cor:shadow}
+If $E(q^\star)<\delta$, then $\lambda^\star=0$: the tolerance is slack and no
+OOD penalty is warranted.
+If $\lambda^\star>0$, then $E(q^\star)=\delta$: the tolerance binds and
+$\lambda^\star$ is the marginal value of relaxing $\delta$ by one unit.
 \end{corollary}
 
-\begin{remark}[Exponential tilt as special case]
-If $R$ is expected loss under $q$ and one restricts to exponential families
-$q_\lambda\propto q_0 e^{-\lambda s}$ (reparameterizing the dual path),
-Proposition~on tilt exposure in the companion notes gives
-$\partial_\lambda E(q_\lambda)=-\Var_{q_\lambda}(s)$.
-Walking $\lambda$ up is then a monotone path that \emph{tightens effective exposure},
-i.e.\ decreases the left-hand side of~\eqref{eq:tol}.
-Choosing $\lambda$ to meet $E(q_\lambda)=\delta$ is exactly primal feasibility
-along that path (when attainable).
+\begin{tcolorbox}[
+  colback=blue!3, colframe=blue!50!black, boxrule=0.5pt, arc=1pt,
+  left=5pt, right=5pt, top=4pt, bottom=4pt
+]
+\textbf{Consequence.}
+Implementations may optimize~\eqref{eq:reg} for convenience.
+They should still \emph{report} $\delta$ (or recover it as $E(q^\star)$ when
+$\lambda^\star>0$).
+A lone $\lambda$ without $\delta$ is an under-specified claim.
+\end{tcolorbox}
+
+%======================================================================
+\section{Exponential tilt: monotone path to a target $\delta$}
+%======================================================================
+
+A common restricted dual path uses
+\begin{equation}
+q_\lambda(i)\propto q_0(i)\,e^{-\lambda s_i},\qquad s_i\in[0,1],\ \lambda\in\R.
+\label{eq:tilt}
+\end{equation}
+
+\begin{proposition}[Exposure calculus along the tilt]
+\label{prop:tilt}
+Along~\eqref{eq:tilt},
+\begin{equation}
+\frac{d}{d\lambda}\,E(q_\lambda)
+=-\Var_{q_\lambda}(s).
+\label{eq:dE}
+\end{equation}
+In particular, for $\lambda$ increasing through $[0,\infty)$, $E(q_\lambda)$ is
+nonincreasing.
+The maximum relative tilt between atoms is controlled by $e^{|\lambda|}$.
+\end{proposition}
+\begin{proof}
+$q_\lambda$ is an exponential family in sufficient statistic $s$.
+If $Z_\lambda=\sum_i q_0(i)e^{-\lambda s_i}$, then
+$\partial_\lambda\log Z_\lambda=-E(q_\lambda)$ and
+$\partial_\lambda^2\log Z_\lambda=\Var_{q_\lambda}(s)$,
+hence~\eqref{eq:dE}.
+\end{proof}
+
+\begin{corollary}[Meeting a tolerance by search]
+\label{cor:search}
+If $E(q_0)>\delta$ and $\lim_{\lambda\to\infty}E(q_\lambda)\le\delta$, there exists
+$\lambda_\delta\ge 0$ with $E(q_{\lambda_\delta})=\delta$
+(by continuity and monotonicity).
+That $\lambda_\delta$ is a dual path solution targeting tolerance $\delta$.
+\end{corollary}
+
+\begin{remark}[Exposure $\neq$ learning gain]
+Equation~\eqref{eq:dE} proves mechanical exposure reduction.
+It does not prove that validation loss improves.
+Learning-utility signs require a separate expansion
+(e.g.\ covariance of $s$ with validation gradients under a pilot update).
 \end{remark}
 
-%----------------------------------------------------------------------
-\section{Ambiguity-set reading: certificates for a tolerance radius}
-\label{sec:ambiguity}
-%----------------------------------------------------------------------
-
-Suppose the target evaluation law $P$ may differ from a reference $P_0$
-(historical / training / calibration law).
-A tolerance degree can mean: we certify performance uniformly for all $P$ in a
-ball of radius $\delta$.
+%======================================================================
+\section{Ambiguity reading: certificates for a radius $\delta$}
+\label{sec:amb}
+%======================================================================
 
 \begin{definition}[TV-tolerance ball]
-\[
-\mathcal{B}_{\TV}(P_0,\delta)
-:=\bigl\{P:\ \TV(P,P_0)\le\delta\bigr\}.
-\]
+$\mathcal{B}_{\TV}(P_0,\delta):=\{P:\TV(P,P_0)\le\delta\}$.
 \end{definition}
 
-\begin{lemma}[Integral bound under TV]
-For any measurable $f$ with $\|f\|_\infty\le M$,
-\[
-\bigl|\E_P[f]-\E_{P_0}[f]\bigr|
-\le 2M\,\TV(P,P_0).
-\]
+\begin{lemma}
+If $\|f\|_\infty\le M$, then
+$|\E_P f-\E_{P_0}f|\le 2M\,\TV(P,P_0)$.
 \end{lemma}
 
-\begin{proposition}[Risk gap under TV tolerance]
+\begin{proposition}[Risk certificate under TV tolerance]
 \label{prop:tv}
-Let $\ell(\theta;z)\in[0,1]$ be a bounded loss.
-If $P\in\mathcal{B}_{\TV}(P_0,\delta)$, then
+If $\ell(\theta;z)\in[0,1]$ and $P\in\mathcal{B}_{\TV}(P_0,\delta)$, then
 \begin{equation}
 \E_P[\ell(\theta;Z)]
-\le \E_{P_0}[\ell(\theta;Z)]+2\delta.
-\label{eq:tvgap}
+\le \E_{P_0}[\ell(\theta;Z)] + 2\delta.
+\label{eq:tv}
 \end{equation}
-Consequently, minimizing reference risk plus a hard robustness budget
-``tolerate at most $\delta$ in TV'' yields a uniform certificate of order $2\delta$.
 \end{proposition}
 
-\begin{remark}[Link to rolling conformal notes]
-Cheng--Liang--Barber type bounds under independent heterogeneous laws replace
-exchangeability gaps by average TV distances along the stream.
-There the ``degree of OOD tolerance'' enters as $\frac2n\sum_i\TV(P_i,P_{n+1})$:
-coverage degrades linearly in that average divergence.
-This is the same conceptual object---a budgeted distributional departure---not a
-heuristic score penalty.
+\begin{proposition}[KL ball $\Leftrightarrow$ dual soft penalty]
+For $\{P:\Kl(P\|P_0)\le\delta\}$,
+\[
+\sup_{P:\,\Kl(P\|P_0)\le\delta}\E_P[\ell]
+=
+\inf_{\eta>0}\Bigl\{\eta\delta+\eta\log\E_{P_0}\bigl[e^{\ell/\eta}\bigr]\Bigr\}
+\]
+(Donsker--Varadhan / standard DRO duality).
+Again $\eta$ is dual to a hard radius $\delta$.
+\end{proposition}
+
+\begin{remark}[Streaming conformal]
+Under independent heterogeneous laws, rolling conformal coverage gaps scale with
+average TV distances along the stream.
+Budgeting that average is the same conceptual object: a degree of tolerated
+distributional departure.
 \end{remark}
 
-\begin{proposition}[KL ball and dual penalty form]
-For the ambiguity set $\{P:\Kl(P\|P_0)\le\delta\}$,
-the dual of $\sup_{P:\,\Kl(P\|P_0)\le\delta}\E_P[\ell]$
-admits the standard variational form
-\[
-\inf_{\lambda>0}\Bigl\{\lambda\delta+\lambda\log\E_{P_0}\bigl[e^{\ell/\lambda}\bigr]\Bigr\}
-\]
-(Donsker--Varadhan / DRO folklore).
-Here $\lambda$ again appears as a dual multiplier for a hard tolerance $\delta$,
-not as an unexplained knob.
-\end{proposition}
-
-\begin{warning}[Score $s$ vs.\ metric radius]
-Empirically constructed $s$ (PO magnitude, domain RF scores, etc.) need not equal
-$\TV$ or $\Kl$.
-Tolerance dualization~\eqref{eq:primal}--\eqref{eq:reg} is exact for whatever $E(q)=\E_q[s]$
-you chose.
-Metric certificates~\eqref{eq:tvgap} require $\delta$ to be that metric's radius
-(or a calibrated upper bound).
-Bridging them is a calibration problem: e.g.\ ensure
-$\E_q[s]\ge c\cdot\widehat{\TV}$ on steering data, then translate $\delta_s$ into
-a metric budget.
+\begin{warning}[Do not silently equate $s$ with $\TV$]
+Duality for~\eqref{eq:P} is exact for whatever exposure $E(q)=\E_q[s]$ you defined.
+Inequality~\eqref{eq:tv} requires $\delta$ to be a TV radius (or a calibrated upper bound).
+Bridging them is calibration on steering data, not automatic.
 \end{warning}
 
-%----------------------------------------------------------------------
-\section{PO diagnostics as the score inside the tolerance constraint}
-%----------------------------------------------------------------------
+%======================================================================
+\section{Putting a PO score inside the constraint}
+%======================================================================
 
-Let $\psi$ be the DR pseudo-outcome and $\widehat\tau(X)$ a contrast fit.
-With $s=\min\{1,\widehat\tau^2/c^2\}$, the exposure $E(q)$ measures how much
-\emph{conditional-shift magnitude} the training/decision law puts mass on.
+Let $\psi$ be the DR batch-contrast pseudo-outcome and $\widehat\tau(X)$ a fitted
+contrast. Set $s=\min\{1,\widehat\tau^2/c^2\}$.
 
-\begin{proposition}[Pathwise identity, restated]
-$\Delta R_{\mathrm{PO}}=R_{\mathrm{PO}}(0)-R_{\mathrm{PO}}(\widehat\tau)=\E[2\widehat\tau\psi-\widehat\tau^2]$
-holds pathwise.
-At a correct-nuisance oracle, $\Delta R_{\mathrm{PO}}=\E[\tau^2]$.
-\end{proposition}
+\begin{lemma}[Pathwise $\Delta R_{\mathrm{PO}}$]
+$R_{\mathrm{PO}}(0)-R_{\mathrm{PO}}(\widehat\tau)=\E[2\widehat\tau\psi-\widehat\tau^2]$
+holds for any square-integrable pair $(\psi,\widehat\tau)$.
+At a correct-nuisance oracle with $\widehat\tau=\tau$, this equals $\E[\tau^2]$.
+\end{lemma}
 
-Using $s$ built from $\widehat\tau$ inside~\eqref{eq:tol} means:
-\emph{tolerate at most $\delta$ average (clipped) squared conditional contrast
-under the chosen law}.
-That is a precise statistical commitment about conditional shift mass,
-whether or not one also wants a TV/KL certificate.
+\begin{remark}
+The commitment $E(q)\le\delta$ with this $s$ means:
+\emph{under the chosen law, average clipped squared conditional-contrast magnitude
+is at most $\delta$.}
+That is a precise statement about conditional-shift mass---whether or not a
+TV/KL certificate is desired on top.
+\end{remark}
 
-%----------------------------------------------------------------------
-\section{Operational rule (still theory-first)}
-%----------------------------------------------------------------------
+%======================================================================
+\section{Minimal protocol}
+%======================================================================
 
-\begin{enumerate}[leftmargin=1.4em]
-  \item Declare the tolerance degree $\delta$ in exposure units (and, if desired,
-        a metric radius $\delta_{\mathrm{met}}$ with a calibration map).
-  \item Solve~\eqref{eq:primal}, or trace the dual path~\eqref{eq:reg} until
-        $E(q_\lambda)=\delta$ (binding) or $\lambda=0$ (slack).
-  \item If actions select labels/data, keep propensities known and floored so that
-        evaluation of $R$ remains identifiable under the same $q$.
-  \item Report $(\delta,\lambda^\star,E(q^\star),R(q^\star))$ together: without $\delta$,
-        a lone $\lambda$ is under-specified.
+\begin{enumerate}[leftmargin=1.25em]
+  \item \textbf{Declare $\delta$} in exposure units (and optionally a metric radius
+        with a calibration map).
+  \item \textbf{Solve}~\eqref{eq:P}, or trace~\eqref{eq:reg}/~\eqref{eq:tilt} until
+        $E(q)=\delta$ (binding) or $\lambda=0$ (slack).
+  \item \textbf{If $q$ selects labels}, keep propensities known and floored so that
+        evaluation of $R$ remains identifiable.
+  \item \textbf{Report} $(\delta,\lambda^\star,E(q^\star),R(q^\star))$ as one package.
 \end{enumerate}
 
-\section{What is proved vs.\ what is modeling}
+\section{Ledger: exact vs.\ modeling}
 
 \begin{center}
-\begin{tabular}{@{}p{0.48\linewidth}p{0.48\linewidth}@{}}
+\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}p{0.47\linewidth}p{0.47\linewidth}@{}}
 \toprule
-\textbf{Exact / standard} & \textbf{Modeling choice} \\
+\textbf{Exact / standard convex analysis} & \textbf{Modeling / product choice} \\
 \midrule
-Primal tolerance constraint~\eqref{eq:tol}
-& Construction of $s$ from data \\
-Strong duality $\Rightarrow$ dual score penalty~\eqref{eq:reg}
-under convexity + Slater
-& Nonconvex deep nets (duality gap) \\
-Complementary slackness~\eqref{eq:cs}
-& Numerical value of $\delta$ for a product SLO \\
-TV/KL risk certificates for a metric ball
-& Equating empirical $s$ with $\TV$ without calibration \\
+Primal~\eqref{eq:tol} and duality~\eqref{eq:duality}--\eqref{eq:cs}
+& Construction of $s$ \\
+Shadow-price reading of $\lambda^\star$
+& Numerical SLO for $\delta$ \\
+Monotone tilt path~\eqref{eq:dE}--Corollary~\ref{cor:search}
+& Nonconvex nets (duality gap) \\
+TV/KL certificates for a metric ball
+& Equating $s$ with $\TV$ without calibration \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-\section{Closing line}
+%======================================================================
+\section{Closing}
+%======================================================================
 
-You do not need ``OOD regularization'' as folklore.
-You need a \textbf{degree of OOD tolerance} $\delta$.
-Under convexity, score penalties are the dual of that constraint;
-under a metric ambiguity set, $\delta$ buys an explicit risk certificate.
-Everything else is specifying $s$, calibrating units, and evaluating the subscriber
-honestly---outside the thesis scope of these notes, and properly so.
+The idea that would have been worth having early is not ``penalize OOD.''
+It is: \textbf{fix a degree of OOD tolerance, then dualize.}
+Under convexity that is theorem, not taste.
+Under a metric ambiguity set it is also a certificate.
+The rest---building $s$, picking $\delta$ for a product, beating honest baselines---is
+empirical subscriber work, and correctly sits outside these notes.
 
 \begin{thebibliography}{9}
 \bibitem{ooduniform}
 H.~Ruan.
-\newblock OOD Scores as Regularization: Unified Technical Notes\ldots
-\newblock Dec.~2026.
+\newblock OOD Scores as Regularization: Unified Technical Notes on Adaptive Statistical and Learning Systems.
+\newblock Working notes, Dec.~5, 2026.
 
 \bibitem{boyd}
 S.~Boyd and L.~Vandenberghe.
-\newblock \emph{Convex Optimization}. Cambridge, 2004.
+\newblock \emph{Convex Optimization}. Cambridge University Press, 2004.
 
 \bibitem{namkoong}
 H.~Namkoong and J.~C.~Duchi.
 \newblock Variance-based regularization with convex objectives.
-\newblock NeurIPS, 2017. (DRO / duality perspective.)
+\newblock NeurIPS, 2017.
 
 \bibitem{cheng2026}
 Cheng, Liang, and Barber.
-\newblock Rolling conformal prediction\ldots
+\newblock Rolling conformal prediction in sequential model training.
 \newblock arXiv:2609.26951, 2026.
 \end{thebibliography}
 
