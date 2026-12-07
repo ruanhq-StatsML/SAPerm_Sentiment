@@ -1,0 +1,465 @@
+\documentclass[11pt]{article}
+
+% Theoretical notes only --- outside thesis scope.
+% Goal: make ``OOD score as regularization'' mathematically legible:
+% what is an identity, what is a design choice, what is not implied.
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,bm,mathtools}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{microtype}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!45!black,
+  citecolor=blue!45!black,
+  urlcolor=blue!55!black
+}
+
+\newtheorem{definition}{Definition}
+\newtheorem{assumption}{Assumption}
+\newtheorem{lemma}{Lemma}
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+\newtheorem{remark}{Remark}
+\theoremstyle{definition}
+\newtheorem{warning}{Warning}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Var}{\mathrm{Var}}
+\newcommand{\Cov}{\mathrm{Cov}}
+\newcommand{\ind}{\mathbf{1}}
+\newcommand{\law}{\mathcal{L}}
+\newcommand{\KL}{\mathrm{KL}}
+\newcommand{\TV}{\mathrm{TV}}
+
+\title{\textbf{OOD Scores as Regularization:\\
+Theoretical Notes (Outside Thesis Scope)}}
+\author{
+Working notes consolidating the mathematical status of\\
+``use an out-of-distribution / conditional-shift score as a regularizer''\\[0.4em]
+\small Companion to \emph{OOD Scores as Regularization: Unified Technical Notes}\\
+\small(Ruan, Dec.~5, 2026). Not a thesis chapter; not a claim of universal optimality.
+}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+These notes isolate the \emph{theoretical support}---and the equally important
+\emph{non-support}---for treating an out-of-distribution (OOD) or conditional-shift
+score $s$ as a regularizer across learning and decision systems.
+The central message is unit hygiene: the same diagnostic object can enter
+(i)~an additive control objective, (ii)~an exponential sampler tilt,
+(iii)~a weighted design criterion, or (iv)~a distributionally robust penalty,
+but these interfaces have incompatible units and incompatible implications.
+We record pathwise identities for doubly robust pseudo-outcome risk,
+the exponential-family calculus of exposure under tilting,
+bounded-weight conditions for explore traffic,
+and precise statements of what a large OOD score does \emph{not} justify
+(in particular: automatic down-weighting, automatic learning gain, or causal effects of ``being OOD'').
+No new universal theorem is claimed; the notes are a contract between diagnostics and subscribers.
+\end{abstract}
+
+\tableofcontents
+\vspace{0.75em}
+\noindent\textit{Scope disclaimer.}
+This document is deliberately \textbf{outside} the thesis scope.
+It is a theoretical hygiene note for the OOD-score$\to$decision bus,
+not a dissertation chapter and not an empirical claim of SOTA.
+
+%----------------------------------------------------------------------
+\section{What ``OOD score as regularization'' means}
+%----------------------------------------------------------------------
+
+\begin{definition}[Diagnostic score]
+Let $Z=(X,Y)$ denote a data unit (example, source, site, arm, item, or recipe)
+and let $H$ denote information available before an action.
+A \emph{diagnostic score} is a predictable map
+$s=s(Z;H)\in\R_+$, built only from $H$ (and possibly unlabeled $X$),
+intended to summarize shift, conditional instability, or reliability risk.
+\end{definition}
+
+\begin{definition}[Regularization interface]
+An \emph{OOD-as-regularization} procedure is any map that inserts $s$ into a
+decision or training objective through a coefficient $\lambda$, e.g.
+\begin{align}
+\text{(A) additive control}\quad
+&a^\star\in\arg\max_a\bigl\{\widehat G(a)+\beta U(a)-\lambda\,\Omega(a;s)-\gamma C(a)\bigr\},
+\label{eq:A}\\
+\text{(B) exponential tilt}\quad
+&q_\lambda(i)\propto q_0(i)\,e^{-\lambda s_i},\qquad s_i\in[0,1],
+\label{eq:B}\\
+\text{(C) weighted design}\quad
+&W_\lambda\propto \int z(w)z(w)^\top\,(1+\lambda s(w))\,d\nu(w),
+\label{eq:C}\\
+\text{(D) robust / penalty form}\quad
+&\min_\theta\ \widehat R(\theta)+\lambda\,\mathcal{R}(s;\theta).
+\label{eq:D}
+\end{align}
+\end{definition}
+
+\begin{warning}[Magnitude is not an action value]
+A large $s$ justifies \emph{additional measurement or caution} more often than it
+justifies \emph{suppression}.
+In~\eqref{eq:A}, $\Omega(a;s)$ must be an action-specific risk proxy validated for
+the downstream utility; it is not automatically $|s|$ or a detection $p$-value.
+\end{warning}
+
+The operational contract is:
+\[
+\text{Detect}\ \to\ \text{Attribute}\ \to\ \text{Localize}\ \to\
+\text{Estimate action value}\ \to\ \text{Allocate}\ \to\
+\text{Evaluate independently.}
+\]
+Freezing the outcome definition and the reference population is part of the contract,
+not an afterthought.
+
+%----------------------------------------------------------------------
+\section{Diagnostic objects with pathwise support}
+%----------------------------------------------------------------------
+
+\subsection{Batch contrast and doubly robust pseudo-outcome}
+
+Let $T\in\{0,1\}$ indicate reference vs.\ current batch (or environment),
+$m_j(x)=\E[Y\mid X=x,T=j]$, $e(x)=P(T=1\mid X=x)$, and
+$\tau(x)=m_1(x)-m_0(x)$.
+With nuisances $(\widehat m_0,\widehat m_1,\widehat e)$, define
+\begin{equation}
+\psi
+=\widehat m_1-\widehat m_0
++\frac{T(Y-\widehat m_1)}{\widehat e}
+-\frac{(1-T)(Y-\widehat m_0)}{1-\widehat e}.
+\label{eq:psi}
+\end{equation}
+
+\begin{assumption}[Overlap and predictability]
+$\widehat e$ is clipped to $[\eta,1-\eta]$ for some $\eta\in(0,1/2)$,
+and all nuisances are $H$-measurable (no peeking at held-out audit labels used
+for the same score that selects an action being evaluated).
+\end{assumption}
+
+\begin{definition}[PO risk]
+For a candidate contrast predictor $g$,
+$R_{\mathrm{PO}}(g)=\E[(\psi-g(X))^2]$.
+\end{definition}
+
+\begin{lemma}[Pathwise $\Delta R_{\mathrm{PO}}$ identity]
+\label{lem:delta}
+For any square-integrable $\psi$ and $\widehat\tau=\widehat\tau(X)$,
+\begin{equation}
+\Delta R_{\mathrm{PO}}
+:=R_{\mathrm{PO}}(0)-R_{\mathrm{PO}}(\widehat\tau)
+=\E\bigl[2\widehat\tau\,\psi-\widehat\tau^2\bigr].
+\label{eq:delta}
+\end{equation}
+In particular, $\Delta R_{\mathrm{PO}}=R_{\mathrm{PO}}(0)-R_{\mathrm{PO}}(\widehat\tau)$
+holds algebraically, independently of whether $\widehat\tau=\tau$.
+\end{lemma}
+\begin{proof}
+Expand
+$(\psi-\widehat\tau)^2=\psi^2-2\widehat\tau\psi+\widehat\tau^2$
+and rearrange.
+\end{proof}
+
+\begin{proposition}[Oracle interpretation]
+If nuisances are correct and $\widehat\tau=\tau$, then
+$\E[\psi\mid X]=\tau(X)$ and
+$\Delta R_{\mathrm{PO}}=\E[\tau(X)^2]$.
+\end{proposition}
+
+\begin{remark}[What this does \emph{not} say]
+Time membership is not a randomized treatment.
+$\tau$ is a \emph{conditional contrast}, not an intervention effect of ``moving a unit into the current batch.''
+Finite-sample $\Delta R_{\mathrm{PO}}$ may be negative.
+Feature LOCO / PermuCATE ranks explain predictive contribution to a fitted contrast,
+not causal responsibility for shift.
+\end{remark}
+
+\subsection{From contrast to a bounded score}
+
+\begin{definition}[Magnitude score]
+Fix a scale $c>0$. Set
+\begin{equation}
+s(x)=\min\bigl\{1,\ \widehat\tau(x)^2/c^2\bigr\}\in[0,1].
+\label{eq:s}
+\end{equation}
+\end{definition}
+
+\begin{definition}[Attribution shares]
+For nonnegative raw block/arm scores $b_k\ge 0$,
+\[
+h_k=\frac{b_k}{\sum_j b_j}
+\quad\text{if }\sum_j b_j>0,\qquad
+h\equiv K^{-1}\ \text{otherwise.}
+\]
+\end{definition}
+
+\begin{warning}[Shares discard scale]
+A flat share vector cannot distinguish ``all quiet'' from ``all equally loud.''
+Downstream penalties that use only $h$ lose absolute intensity; pair shares with
+an outer intensity $\lambda_t$ (Section~\ref{sec:intensity}) if magnitude matters.
+\end{warning}
+
+%----------------------------------------------------------------------
+\section{Interface (B): exponential tilt as regularization}
+\label{sec:tilt}
+%----------------------------------------------------------------------
+
+This is the cleanest place where ``score as regularizer'' has elementary exact calculus.
+
+\begin{proposition}[Exponential tilting]
+\label{prop:tilt}
+Let $q_0$ be a probability on a finite set and $s_i\in[0,1]$.
+Define $q_\lambda(i)\propto q_0(i)e^{-\lambda s_i}$.
+Then for all $\lambda\in\R$,
+\begin{equation}
+\frac{d}{d\lambda}\E_{q_\lambda}[s]
+=-\Var_{q_\lambda}(s)\le 0
+\quad\text{when viewed in the }{+}s\text{ direction under }{+}\lambda.
+\label{eq:tilt-deriv}
+\end{equation}
+More precisely, writing $Z_\lambda=\sum_i q_0(i)e^{-\lambda s_i}$,
+\[
+\E_{q_\lambda}[s]
+=\frac{\sum_i q_0(i)e^{-\lambda s_i}s_i}{Z_\lambda},
+\qquad
+\partial_\lambda\E_{q_\lambda}[s]
+=-\Var_{q_\lambda}(s).
+\]
+Moreover, the likelihood ratio satisfies
+$e^{-|\lambda|}\le q_\lambda(i)/q_0(i)\le e^{|\lambda|}$
+up to the common normalizing constant's effect on totals; the maximum
+\emph{relative} tilt between two atoms is at most $e^{|\lambda|}$.
+\end{proposition}
+\begin{proof}
+Standard exponential-family differentiation:
+$\partial_\lambda\log Z_\lambda=-\E_{q_\lambda}[s]$ and
+$\partial_\lambda^2\log Z_\lambda=\Var_{q_\lambda}(s)$,
+hence $\partial_\lambda\E_{q_\lambda}[s]=-\Var_{q_\lambda}(s)$.
+\end{proof}
+
+\begin{corollary}[Exposure reduction is mechanical]
+Increasing $\lambda>0$ weakly decreases $\E_{q_\lambda}[s]$.
+This is an identity of the tilt, not evidence that the learner improved.
+\end{corollary}
+
+\begin{remark}[Learning utility needs a different expansion]
+If one small SGD step uses sampling $q_\lambda$ and validation loss $L_v$,
+a first-order heuristic is
+$\partial_\lambda L_v(\theta_1(\lambda))\approx \eta\,\Cov_{q_\lambda}(s,g_v^\top g_i)$,
+so the \emph{sign} depends on alignment with learning gradients, not on shift magnitude alone.
+This is not a multi-step AdamW theorem.
+\end{remark}
+
+\paragraph{Recommended coefficient grid.}
+Start with
+$\{0,\pm0.1,\pm0.25,\pm0.5,\pm1,\pm2\}$.
+Prefer exponential weights or explicit clipping over unconstrained $1-\lambda s$,
+which can go negative.
+
+%----------------------------------------------------------------------
+\section{Interface (A): additive control and the tax threshold}
+%----------------------------------------------------------------------
+
+\begin{proposition}[Pairwise tax reversal]
+\label{prop:tax}
+For two actions with baseline utilities $u_k>u_j$ and shares $h_k>h_j$,
+the taxed ranking $u-\lambda h$ reverses iff
+\begin{equation}
+\lambda>\frac{u_k-u_j}{h_k-h_j}.
+\label{eq:tax}
+\end{equation}
+\end{proposition}
+\begin{proof}
+$u_k-\lambda h_k < u_j-\lambda h_j$ rearranges to~\eqref{eq:tax}.
+\end{proof}
+
+\begin{warning}
+Eq.~\eqref{eq:tax} is a pairwise threshold, not an optimal $\lambda$ selector.
+A large share can tax a high-utility arm; verify against independent utility,
+not against the diagnostic that produced $h$.
+\end{warning}
+
+%----------------------------------------------------------------------
+\section{Interface (C): OOD-weighted design criteria}
+%----------------------------------------------------------------------
+
+For mixture experiments with Scheff\'e features $z(w)$ and information
+$M=\sum_i z(w_i)z(w_i)^\top+\epsilon I$, a conventional I-type target uses
+$W=\int z z^\top\,d\nu$.
+An OOD-weighted variant replaces $W$ by
+\begin{equation}
+W_\lambda
+=\frac{\displaystyle\int z(w)z(w)^\top\,(1+\lambda s(w))\,d\nu(w)}
+{\displaystyle\int (1+\lambda s)\,d\nu}.
+\label{eq:Wlam}
+\end{equation}
+At $\lambda=0$ one recovers the unweighted criterion.
+A one-step Sherman--Morrison reduction for adding a recipe $w$ remains of the form
+\[
+\Delta_I(w)
+=\frac{z(w)^\top M^{-1}W_\lambda M^{-1}z(w)}{1+z(w)^\top M^{-1}z(w)}.
+\]
+
+\begin{remark}[Status]
+Eq.~\eqref{eq:Wlam} is a \emph{priority design}, not a guarantee of lower regret under
+model misspecification.
+Weighted precision $\mathrm{tr}(M^{-1}W_\lambda)$ is not itself a causal or
+pretraining NLL theorem.
+Hold the final predictor fixed when ablating acquisition; do not tune $\lambda$ on
+final candidate outcomes.
+\end{remark}
+
+%----------------------------------------------------------------------
+\section{Explore traffic: when active use of scores stays identifiable}
+\label{sec:explore}
+%----------------------------------------------------------------------
+
+Active use of $s$ for labeling or gold routing changes the observation law.
+Without known propensities, subsample means of $Y$ on selected units are not
+estimators of population $\mu$.
+
+\begin{assumption}[Known propensity]
+On an eligible set $\mathcal{E}$ of size $m$, the next-draw (or inclusion) probabilities
+$q_i>0$ are fully known given $H$.
+\end{assumption}
+
+\begin{proposition}[Uniform floor $\Rightarrow$ bounded IPW weights]
+\label{prop:floor}
+If
+\begin{equation}
+q=(1-\varepsilon)\,q^{\mathrm{acq}}+\varepsilon\,U(\mathcal{E}),
+\qquad\varepsilon\in(0,1],
+\label{eq:floor}
+\end{equation}
+then $q_i\ge\varepsilon/m$ for all $i\in\mathcal{E}$, and Horvitz--Thompson weights
+$1/q_i$ are at most $m/\varepsilon$.
+\end{proposition}
+
+\begin{proposition}[Single-step PPI/PAI unbiasedness sketch]
+On a finite population of size $N$, with labeled set $O$, remainder $R$,
+predictor $f$ fitted from the past, and $I\sim q$ on $R$,
+\[
+\widehat\mu
+=N^{-1}\Bigl[\sum_{i\in O}Y_i+\sum_{i\in R}f_i+\frac{Y_I-f_I}{q_I}\Bigr]
+\]
+satisfies $\E[\widehat\mu\mid\text{past}]=\mu$ when $q$ is known on $R$
+(classical survey / PPI algebra).
+Equal-cost residual-second-moment designs motivate
+$q_i\propto\sqrt{\widehat\E[r_i^2\mid X_i]}$ with $r_i=Y_i-f_i$,
+plus a floor~\eqref{eq:floor}.
+\end{proposition}
+
+\begin{warning}[Naive selected means]
+Reporting $|S|^{-1}\sum_{i\in S}Y_i$ under active $S$ as model quality is a
+category error.
+The score may be used to \emph{route} gold for calibration; the estimand still
+needs either full population evaluation, known-$\pi$ IPW/H\'ajek, or a calibrated
+silver functional (e.g.\ HERO).
+\end{warning}
+
+%----------------------------------------------------------------------
+\section{Intensity, not a permanent tax}
+\label{sec:intensity}
+%----------------------------------------------------------------------
+
+\begin{definition}[Conservative intensity]
+Let $\lambda_t=0$ before a valid outer alarm.
+After opening,
+\begin{equation}
+\lambda_t=\rho\lambda_{t-1}+(1-\rho)\lambda^{\mathrm{val}}_t,
+\label{eq:ema}
+\end{equation}
+with $\lambda^{\mathrm{val}}$ chosen on steering data from a predeclared grid.
+\end{definition}
+
+\begin{remark}
+Online FDR / ADDIS assumptions (valid sequential $p$-values, dependence conditions)
+do not imply guarantees on each subsequent taxed action, nor that a quiet stream
+is never taxed.
+A low-cost audit channel should remain active independently of the gate.
+\end{remark}
+
+%----------------------------------------------------------------------
+\section{What would count as theoretical support---and what would not}
+%----------------------------------------------------------------------
+
+\begin{center}
+\begin{tabular}{@{}p{0.46\linewidth}p{0.46\linewidth}@{}}
+\toprule
+\textbf{Supported (this note)} & \textbf{Not supported} \\
+\midrule
+Pathwise $\Delta R_{\mathrm{PO}}$ identity
+& ``Large $s$ $\Rightarrow$ down-weight improves learning'' \\
+Exponential-tilt exposure calculus~\eqref{eq:tilt-deriv}
+& Transfer of numeric $\lambda$ across interfaces (A)--(D) \\
+Uniform-floor IPW bound~\eqref{eq:floor}
+& Treating $T$ as a randomized treatment / causal OOD effect \\
+Pairwise tax threshold~\eqref{eq:tax} as a warning
+& Flat shares alone as intensity \\
+Separation of diagnostic validity vs.\ decision value
+& Detection $p$-value as a utility penalty with the same units \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Matched-budget discipline.}
+Any claim that PO/OOD regularization ``works'' must beat ordinary loss, uncertainty,
+marginal OOD, raw gap, and shuffled-PO controls at equal budget, with coefficients
+tuned only on validation and evaluated on independent release data.
+The answer may be negative; that is still scientific progress.
+
+%----------------------------------------------------------------------
+\section{Minimal recipe (theory $\to$ practice, still outside thesis)}
+%----------------------------------------------------------------------
+
+\begin{enumerate}[leftmargin=1.4em]
+  \item Publish a predictable score $s\in[0,1]$ (e.g.~\eqref{eq:s}) and, separately,
+        attribution shares $h$ if localization is needed.
+  \item Choose \emph{one} interface; do not reuse the same numeric $\lambda$.
+  \item If the interface selects data/labels, enforce known $q$ with floor~\eqref{eq:floor}.
+  \item Open $\lambda_t$ only after a validated alarm; decay by~\eqref{eq:ema}.
+  \item Evaluate decision value independently of the diagnostic that drove the action.
+\end{enumerate}
+
+%----------------------------------------------------------------------
+\section{Closing}
+%----------------------------------------------------------------------
+
+``OOD score as regularization'' is not one theorem.
+It is a \emph{family of interfaces} sitting on top of a shared diagnostic object.
+The theoretical support that is real is mostly:
+\begin{enumerate}[leftmargin=1.4em]
+  \item algebra of PO risk contrasts,
+  \item exponential-family exposure calculus,
+  \item survey-sampling identifiability under known (floored) propensities,
+  \item explicit non-implications that prevent cargo-cult penalties.
+\end{enumerate}
+Everything else---pretraining mixture gains, SFT retention, bandit regret, agent cost,
+graph FPR---is an empirical subscriber study on that bus, with strong baselines and
+permission to fail.
+That separation is the point of these notes.
+
+\begin{thebibliography}{99}
+\bibitem{ooduniform}
+H.~Ruan.
+\newblock OOD Scores as Regularization: Unified Technical Notes on Adaptive Statistical and Learning Systems.
+\newblock Working notes, Dec.~5, 2026.
+
+\bibitem{hero2026}
+X.~Ruan, Z.~Zhao, W.~Wei, Y.~Zhang, Z.~Zheng, S.~Huang, and J.~Wang.
+\newblock HERO: Improving the reliability and sensitivity of generative model evaluation using historical data.
+\newblock arXiv:2606.29784, 2026.
+
+\bibitem{cheng2026}
+Cheng, Liang, and Barber.
+\newblock Rolling Conformal Prediction in Sequential Model Training.
+\newblock arXiv:2609.26951, 2026.
+\end{thebibliography}
+
+\end{document}
